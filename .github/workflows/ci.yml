@@ -109,6 +109,13 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @withink/app exec playwright install --with-deps chromium
 
+      # Pull the image first so a cold registry pull is visible as its own step
+      # instead of silently eating the harness's MongoDB readiness timeout.
+      - name: Pre-pull the test MongoDB image
+        run: |
+          docker version
+          docker pull mongo:7
+
       # Uses `playwright.config.ts` unchanged. The config boots
       # `scripts/e2e-server.mjs` (isolated local Mongo + production Next build)
       # with one worker, so shared-resource tests run deterministically.

@@ -33,6 +33,16 @@ const DB_NAME = "withink_dev"; // IS_PROD=false derives this name.
 
 function fail(message) {
   console.error(`\n[e2e-server] ${message}\n`);
+  // Surface the reason as a check-run annotation. The job log itself is not
+  // readable without repository admin rights, so a bare exit code is useless
+  // for diagnosing a CI-only failure.
+  console.log(
+    `::error::${String(message)
+      .replace(/%/g, "%25")
+      .replace(/\r/g, "%0D")
+      .replace(/\n/g, "%0A")
+      .slice(0, 1000)}`,
+  );
   process.exit(1);
 }
 
@@ -100,9 +110,20 @@ async function startMongo() {
     MONGO_PORT,
   ]);
   if (run.status !== 0) {
-    fail(`Could not start MongoDB container:\n${run.stderr}`);
+    const logs = docker(["logs", CONTAINER]);
+    const ps = docker(["ps", "-a"]);
+    fail(
+      [
+        "Could not start MongoDB container:",
+        run.stderr,
+        "docker logs:",
+        logs.stdout || logs.stderr,
+        "docker ps:",
+        ps.stdout,
+      ].join("\n"),
+    );
   }
-  await waitForPort(MONGO_PORT, 60_000);
+  await waitForPort(MONGO_PORT, 120_000);
 
   // Initiate the replica set (idempotent: ignore "already initialized").
   docker([
@@ -118,7 +139,7 @@ async function startMongo() {
 
   // Wait until this node is the writable primary before any app connection.
   const { MongoClient } = await import("mongodb");
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const client = new MongoClient(MONGO_URI, {
       serverSelectionTimeoutMS: 2000,
