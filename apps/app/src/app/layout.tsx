@@ -1,15 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import {
-  Alegreya,
-  Caveat,
-  Cormorant_Garamond,
-  Geist,
-  Geist_Mono,
-  JetBrains_Mono,
   Literata,
-  Shadows_Into_Light_Two,
+  Schibsted_Grotesk,
+  Source_Serif_4,
+  Spectral,
+  Spline_Sans_Mono,
 } from "next/font/google";
-import Script from "next/script";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { cn } from "@withink/utils";
 
@@ -18,57 +14,38 @@ import { WebVitals } from "@/components/web-vitals";
 
 import "./globals.css";
 
-const alegreya = Alegreya({
-  variable: "--font-alegreya",
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-});
-
-const caveat = Caveat({
-  variable: "--font-caveat",
-  subsets: ["latin"],
-});
-
-/* Pro typography pairings (features/settings/appearance/catalog.ts). Loaded
-   without preload so Free users never pay the bytes; the browser fetches a
-   face only when a [data-font] swap actually puts it on rendered text. */
+/* Meridian's two house voices plus the instrument mono. */
 const literata = Literata({
   variable: "--font-literata",
   subsets: ["latin"],
   style: ["normal", "italic"],
-  preload: false,
 });
 
-const geist = Geist({
-  variable: "--font-geist",
+const schibsted = Schibsted_Grotesk({
+  variable: "--font-schibsted",
+  subsets: ["latin"],
+});
+
+const spline = Spline_Sans_Mono({
+  variable: "--font-spline",
   subsets: ["latin"],
   preload: false,
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+/* Selectable journal faces (settings → appearance). Loaded without preload so
+   the default reader never pays for a face they have not chosen. */
+const spectral = Spectral({
+  variable: "--font-spectral",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
   preload: false,
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  preload: false,
-});
-
-const cormorant = Cormorant_Garamond({
-  variable: "--font-cormorant",
+const sourceSerif = Source_Serif_4({
+  variable: "--font-source-serif",
   subsets: ["latin"],
   style: ["normal", "italic"],
-  weight: ["400", "500", "600", "700"],
-  preload: false,
-});
-
-const shadows = Shadows_Into_Light_Two({
-  variable: "--font-shadows",
-  subsets: ["latin"],
-  weight: "400",
   preload: false,
 });
 
@@ -185,14 +162,11 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html
       lang="en"
       className={cn(
-        alegreya.variable,
-        caveat.variable,
         literata.variable,
-        geist.variable,
-        geistMono.variable,
-        jetbrainsMono.variable,
-        cormorant.variable,
-        shadows.variable,
+        schibsted.variable,
+        spline.variable,
+        spectral.variable,
+        sourceSerif.variable,
         "h-full",
       )}
       suppressHydrationWarning
@@ -204,12 +178,12 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta
           name="theme-color"
-          content="#eee5d6"
+          content="#F6F8FA"
           media="(prefers-color-scheme: light)"
         />
         <meta
           name="theme-color"
-          content="#1e170f"
+          content="#0E1120"
           media="(prefers-color-scheme: dark)"
         />
         {/* Service worker: register in production, self-unregister in dev.
@@ -250,30 +224,95 @@ export default function RootLayout({ children }: RootLayoutProps) {
             __html: `
               (function() {
                 try {
-                  var scale = localStorage.getItem('withink-paper-scale');
-                  if (scale) {
-                    document.documentElement.style.setProperty('--withink-paper-scale', scale);
-                  }
-                  /* Curated appearance (features/settings/appearance/catalog.ts —
-                     keep allowlists in sync). Applied pre-paint so a premium
-                     palette/font never flashes the Desk default. */
-                  var palettes = ['vellum', 'indigo-nook', 'rosewood'];
-                  var fonts = ['literata', 'editorial', 'codex', 'quill'];
-                  var accents = ['gold', 'oxblood', 'indigo-ink', 'moss'];
                   var root = document.documentElement;
+                  /* Curated appearance (features/settings/appearance/catalog.ts —
+                     keep allowlists in sync). Applied pre-paint so a chosen
+                     sky, face, or accent never flashes the default. */
+                  var palettes = ['midnight', 'aurora', 'ember', 'lunar', 'dusk'];
+                  var fonts = ['literata', 'spectral', 'source-serif', 'schibsted', 'spline'];
+                  var uiFonts = ['schibsted', 'literata', 'spline'];
+                  var accents = ['gold', 'azure', 'sage', 'ember', 'rose', 'violet', 'custom'];
+                  /* Account-scoped appearance: the non-secret active account id
+                     prefixes each preference key, with the pre-scoping global
+                     key as a one-time fallback (migrated by the hook). */
+                  var account = null;
+                  try {
+                    account = localStorage.getItem('withink-active-account');
+                  } catch (e) {}
+                  function read(key) {
+                    if (account) {
+                      var scoped = localStorage.getItem(account + '\\u0000' + key);
+                      if (scoped !== null) return scoped;
+                    }
+                    return localStorage.getItem(key);
+                  }
                   function apply(key, attr, allowed) {
-                    var v = localStorage.getItem(key);
+                    var v = read(key);
                     if (v && allowed.indexOf(v) !== -1) {
                       root.setAttribute(attr, v);
                     }
                   }
                   apply('withink-palette', 'data-palette', palettes);
                   apply('withink-font', 'data-font', fonts);
+                  apply('withink-ui-font', 'data-ui-font', uiFonts);
                   apply('withink-accent', 'data-accent', accents);
+
+                  var scale = read('withink-ui-scale') || read('withink-paper-scale');
+                  if (scale) root.style.setProperty('--ui-scale', scale);
+                  /* Stored sliders are unitless numbers; CSS lengths need a
+                     unit. Without this a reload set --reading-width: 52 and
+                     --journal-size: 1.1875, both invalid, so the editor
+                     silently fell back to the defaults (Batch 5). */
+                  var journalSize = read('withink-journal-size');
+                  if (journalSize && /^[0-9.]+$/.test(journalSize)) {
+                    root.style.setProperty('--journal-size', journalSize + 'rem');
+                  }
+                  var leading = read('withink-journal-leading');
+                  if (leading) root.style.setProperty('--journal-leading', leading);
+                  var width = read('withink-reading-width');
+                  if (width && /^[0-9.]+$/.test(width)) {
+                    root.style.setProperty('--reading-width', width + 'ch');
+                  }
+                  var hue = read('withink-accent-hue');
+                  if (hue) root.style.setProperty('--accent-hue', hue);
+                  if (read('withink-density') === 'compact') {
+                    root.setAttribute('data-density', 'compact');
+                  }
+                  if (localStorage.getItem('withink-reduce-motion') === 'true') {
+                    root.setAttribute('data-reduce-motion', 'true');
+                  }
+
                   var match = document.cookie.match(/(^|;)\\s*theme\\s*=\\s*([^;]+)/);
                   var theme = match ? match[2] : null;
                   if (theme) {
                     localStorage.setItem('theme', theme);
+                  }
+
+                  /* theme-color follows the chosen sky AND the explicit light
+                     choice, so a reload with an explicit Night on a light OS
+                     does not flash the daylight browser chrome. System mode
+                     keeps the media metas so the browser swaps them natively. */
+                  var metaColors = {
+                    midnight: ['#F6F8FA', '#0E1120'],
+                    aurora: ['#F2F7F4', '#0B1A1B'],
+                    ember: ['#F8F5F0', '#1A1410'],
+                    lunar: ['#F5F6F8', '#16181C'],
+                    dusk: ['#F8F3F5', '#1B1219']
+                  };
+                  var chosenPalette = read('withink-palette');
+                  if (!chosenPalette || !metaColors[chosenPalette]) chosenPalette = 'midnight';
+                  var storedTheme = localStorage.getItem('theme') || 'light';
+                  var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                  var effectiveDark = storedTheme === 'dark' || (storedTheme === 'system' && prefersDark);
+                  var explicitMode = storedTheme === 'light' || storedTheme === 'dark';
+                  var colorPair = metaColors[chosenPalette];
+                  var colorMetas = document.querySelectorAll('meta[name="theme-color"]');
+                  for (var i = 0; i < colorMetas.length; i++) {
+                    var media = colorMetas[i].getAttribute('media') || '';
+                    var content = explicitMode
+                      ? (effectiveDark ? colorPair[1] : colorPair[0])
+                      : (media.indexOf('dark') !== -1 ? colorPair[1] : colorPair[0]);
+                    colorMetas[i].setAttribute('content', content);
                   }
                 } catch (e) {}
               })();
@@ -282,38 +321,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
         />
       </head>
       <body className="bg-background text-foreground selection:bg-accent selection:text-accent-foreground h-full antialiased">
-        <div
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{
-            __html: `<!-- withink app world · The Annotated Codex (surface redesign, Field Ledger theming intact)
-THESIS: The journal is one open manuscript page; chrome becomes marginalia. This surface refuses the sidebar-panel + breadcrumb-bar + card-grid app shell the Field Ledger world was dressed in.
-OWN-WORLD: Same manila/umber desk, ledger-paper sheets, iron-gall ink, one old-paper gold accent; Alegreya for all printed text, Caveat for margin notes. A 1px hairline rules a narrow left margin (the folio index: 01 Today … 07 Feedback, tracked uppercase) from the text block; a printed running head (folio name + hand date) rules the top of every page; cards rest flat on hairlines.
-STORY: A writer opens their diary and finds the index in the margin, the day's page open before them, and every control either marginalia or a printed rule. The interface is a book, not a dashboard.
-FIRST VIEWPORT: The margin rail (wordmark + folio index + colophon) at left; the open page centered at a manuscript measure — running head ruled above, hand note + serif title with italic gold accent, then the writing surface with its 2px gold hairline.
-FORM: The Annotated Codex, candidate 4 of the grounded surface list (seed be2a53bd), assigned by the surface roll.
-MOBILE-FIRST REVISION (2026-08-23): phones become the primary desk — navigation moves to a native-style bottom tab bar (Today · Entries · Insights · More, with More as a bottom sheet) while the desktop margin rail stands unchanged; the editor route stays chrome-minimal. Same world, same identity, thumb-reach hierarchy.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md -->`,
-          }}
-        />
         <WebVitals />
         <SpeedInsights />
         <AppProviders>{children}</AppProviders>
-        {process.env.IS_PROD === "true" ? (
-          <>
-            <Script
-              strategy="afterInteractive"
-              src="https://www.googletagmanager.com/gtag/js?id=G-P4ZY1SLYJD"
-            />
-            <Script id="gtag-init" strategy="afterInteractive">
-              {`
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
-                gtag('js', new Date());
-                gtag('config', 'G-P4ZY1SLYJD');
-              `}
-            </Script>
-          </>
-        ) : null}
       </body>
     </html>
   );

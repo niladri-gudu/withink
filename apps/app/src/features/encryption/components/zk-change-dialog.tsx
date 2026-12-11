@@ -23,6 +23,10 @@ import { deriveKeyFromPasswordAsync } from "@/lib/crypto-worker-client";
 import { KDF_ITERATIONS } from "@/lib/kdf";
 import { useEncryption } from "@/providers/encryption-provider";
 import { updateDiaryPasswordAction } from "@/features/encryption/actions/encryption-actions";
+import {
+  clearZkHintCookie,
+  updateLocalEncryption,
+} from "@/features/profile/local-profile";
 
 interface ZkChangeDialogProps {
   open: boolean;
@@ -39,8 +43,10 @@ export function ZkChangeDialog({ open, onOpenChange }: ZkChangeDialogProps) {
     encryptionSalt,
     verificationCiphertext,
     kdfIterations,
+    recoverySalt,
+    recoveryCiphertext,
+    recoveryCreatedAt,
     setEncryptionSettings,
-    clearLocalMasterKey,
   } = useEncryption();
   const [zkOldPassword, setZkOldPassword] = React.useState("");
   const [zkNewPassword, setZkNewPassword] = React.useState("");
@@ -108,16 +114,43 @@ export function ZkChangeDialog({ open, onOpenChange }: ZkChangeDialogProps) {
         );
       }
 
-      // 7. Update local context; other devices must re-auth with the new password
+      // 7. Keep the React provider and the on-device profile in step with the
+      // rotated wrap. Recovery fields are passed through unchanged (the
+      // master key itself is unchanged) so the recovery key keeps working.
       setEncryptionSettings({
         isClientEncrypted: true,
         encryptionSalt,
         verificationCiphertext: newVerificationCiphertext,
         kdfIterations: KDF_ITERATIONS,
+        recoverySalt,
+        recoveryCiphertext,
+        recoveryCreatedAt,
       });
-      clearLocalMasterKey();
 
-      toast.success("Diary Password updated successfully!", { id: toastId });
+      // 8. Persist the rotated wrap + KDF params to the local profile so a
+      // later local-first boot uses the NEW password. Only the password wrap
+      // rotated; the master key (and the recovery wrap) are unchanged.
+      const profileUpdated = await updateLocalEncryption({
+        encryptionSalt,
+        verificationCiphertext: newVerificationCiphertext,
+        kdfIterations: KDF_ITERATIONS,
+      }).catch(() => false);
+
+      if (!profileUpdated) {
+        // The server is authoritative and already holds the new wrap. Drop the
+        // local-first hint so the next reload re-seeds the profile from the
+        // server rather than trusting a stale (old-password) local wrap.
+        clearZkHintCookie();
+        console.warn(
+          "Diary Password rotated on the server, but the local profile could not be updated. Falling back to a server-seeded boot.",
+        );
+        toast.warning(
+          "Password changed. Reload the page before writing on this device.",
+          { id: toastId },
+        );
+      } else {
+        toast.success("Diary Password updated successfully!", { id: toastId });
+      }
       onOpenChange(false);
       setZkOldPassword("");
       setZkNewPassword("");

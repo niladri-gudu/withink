@@ -29,7 +29,7 @@ off the screen and back into your day.
 - A **distraction-free editor** that fills the whole screen — rich text, quotes, lists, images, nothing else asking for your attention.
 - **Mood tracking** on every entry, drawn in warm ink rather than cold charts.
 - **Autosave with visible state**, so you always know your words are safe.
-- **Works offline** — write on the train; Withink syncs when you're back.
+- **Works offline** — write on the train; recently opened pages reopen without a connection, and Withink syncs when you're back.
 
 ### 🕰️ Remember
 
@@ -40,7 +40,6 @@ off the screen and back into your day.
 ### 🔒 Keep it yours
 
 - **Optional zero-knowledge encryption** — lock your diary with a password that never leaves your device, so even we couldn't read your entries.
-- **Diary Lock** — a PIN gate with auto-lock for when you share a device.
 - **Export everything** anytime — entries and photos, as a ZIP you own.
 - **Delete means delete** — closing your account removes your entries, photos, and data for real.
 
@@ -93,7 +92,7 @@ Always. Export your full diary — entries and images — as a ZIP whenever you 
 Your diary stays yours. You drop to the Free plan's limits; nothing is deleted.
 
 **Does it work offline?**
-Yes. Write without a connection and Withink saves locally, then syncs safely once you're back online.
+Yes. Recently opened pages reopen without a connection, and writing saves locally, then syncs safely once you're back online. A page this device has never opened needs one online visit first.
 
 ---
 

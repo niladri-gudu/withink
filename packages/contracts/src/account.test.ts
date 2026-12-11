@@ -7,54 +7,12 @@ import {
   notificationSettingsSchema,
   registerPushDeviceSchema,
   saveLetterSchema,
-  updateLockSettingsSchema,
 } from "./account";
 
 const PROOF = "a".repeat(64);
 const SALT = "b".repeat(32);
 
 describe("account contracts", () => {
-  describe("updateLockSettingsSchema", () => {
-    it("accepts a minimal lock change", () => {
-      expect(
-        updateLockSettingsSchema.safeParse({
-          isLockEnabled: true,
-          autoLockTimeout: 300,
-          lockOnTabHide: false,
-        }).success,
-      ).toBe(true);
-    });
-
-    it("rejects passcodes outside 4-6 digits", () => {
-      expect(
-        updateLockSettingsSchema.safeParse({
-          isLockEnabled: true,
-          passcode: "123",
-          autoLockTimeout: 300,
-          lockOnTabHide: false,
-        }).success,
-      ).toBe(false);
-      expect(
-        updateLockSettingsSchema.safeParse({
-          isLockEnabled: true,
-          passcode: "1234567",
-          autoLockTimeout: 300,
-          lockOnTabHide: false,
-        }).success,
-      ).toBe(false);
-    });
-
-    it("rejects an out-of-range auto-lock timeout", () => {
-      expect(
-        updateLockSettingsSchema.safeParse({
-          isLockEnabled: true,
-          autoLockTimeout: 86_401,
-          lockOnTabHide: false,
-        }).success,
-      ).toBe(false);
-    });
-  });
-
   describe("saveLetterSchema", () => {
     it("applies empty content defaults", () => {
       const parsed = saveLetterSchema.parse({

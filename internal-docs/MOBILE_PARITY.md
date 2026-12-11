@@ -29,9 +29,8 @@ Status values: `—` not started · `dev` implemented, unverified · `shipped` �
 | Email/password auth | shipped | dev | `/api/auth/*` | Verified on Android (SecureStore session + bearer); Expo local profile persisted |
 | Google sign-in | shipped | dev | `/api/auth/*` | Button calls Better Auth `signIn.social`; the Expo plugin opens the system browser and returns via `withink://`. Needs the Google OAuth client callback registered for the native origin |
 | Apple sign-in | — | — | `/api/auth/*` | Required by App Store 4.8 |
-| Session / account hint | shipped | dev | `@withink/core` types, `withink-zk` cookie | SecureStore session + SQLite `LocalProfile` (encryption, lock, plan) |
-| Lock / unlock | shipped | dev | `LockService`, `/api/unlock` | Master-key unlock, auto-renewed 15-minute token, PIN lock settings and auto-lock; biometric unlock stores the key behind OS authentication. Android pass pending |
-| Client-side encryption | shipped | dev | `@withink/core` kdf/crypto contracts | Byte-identical native crypto; change-diary-password and a device-side legacy migration implemented. Migration uses `GET /api/mobile/migration/plaintext` (unlock-gated, legacy accounts only) and the idempotent enable action; disabling is not offered on any client |
+| Session / account hint | shipped | dev | `@withink/core` types, `withink-zk` cookie | SecureStore session + SQLite `LocalProfile` (encryption, plan) |
+| Client-side encryption | shipped | dev | `@withink/core` kdf/crypto contracts | Byte-identical native crypto; change-diary-password and a device-side legacy migration implemented. Migration uses `GET /api/mobile/migration/plaintext` (session-gated, legacy accounts only) and the idempotent enable action; disabling is not offered on any client. Biometric unlock stores the key behind OS authentication |
 | Journal read/write | shipped | dev | `@withink/core/sync-engine` | Read, decrypt and encrypted write verified on Android |
 | Autosave + offline queue | shipped | dev | `LocalStore` adapter | SQLite queue; failed pushes stay queued |
 | Sync (push/pull/prune) | shipped | dev | `planSyncPull` in `@withink/core` | Push + pull, foreground sync, sync-status screen, unlock-token renewal |

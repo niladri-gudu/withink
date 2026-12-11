@@ -3,10 +3,13 @@ import {
   ACCENTS,
   FONTS,
   PALETTES,
+  UI_FONTS,
   isAccentUnlocked,
   isFontUnlocked,
   isPaletteId,
   isPaletteUnlocked,
+  isUiFontId,
+  isUiFontUnlocked,
   oklch,
   resolveAppearanceTheme,
   type AccentId,
@@ -53,38 +56,58 @@ describe("shared appearance tokens", () => {
   });
 
   it("only changes the accent trio when the accent variant changes", () => {
-    const gold = resolveAppearanceTheme("desk", "gold", "light");
-    const moss = resolveAppearanceTheme("desk", "moss", "light");
-    expect(moss.background).toBe(gold.background);
-    expect(moss.foreground).toBe(gold.foreground);
-    expect(moss.mood[3].solid).toBe(gold.mood[3].solid);
-    expect(moss.accent).not.toBe(gold.accent);
-    expect(moss.ring).toBe(moss.accent);
+    const gold = resolveAppearanceTheme("midnight", "gold", "light");
+    const azure = resolveAppearanceTheme("midnight", "azure", "light");
+    expect(azure.background).toBe(gold.background);
+    expect(azure.foreground).toBe(gold.foreground);
+    expect(azure.mood[3].solid).toBe(gold.mood[3].solid);
+    expect(azure.accent).not.toBe(gold.accent);
+    expect(azure.ring).toBe(azure.accent);
+  });
+
+  it("derives the custom accent from the hue", () => {
+    const warm = resolveAppearanceTheme("midnight", "custom", "light", 78);
+    const cool = resolveAppearanceTheme("midnight", "custom", "light", 240);
+    expect(warm.accent).toBe(resolveAppearanceTheme("midnight", "gold", "light").accent);
+    expect(cool.accent).not.toBe(warm.accent);
+    expect(resolveAppearanceTheme("midnight", "custom", "light").accent).toBe(
+      warm.accent,
+    );
   });
 
   it("keeps the light and dark worlds distinct", () => {
-    const light = resolveAppearanceTheme("desk", "gold", "light");
-    const dark = resolveAppearanceTheme("desk", "gold", "dark");
+    const light = resolveAppearanceTheme("midnight", "gold", "light");
+    const dark = resolveAppearanceTheme("midnight", "gold", "dark");
     expect(light.background).not.toBe(dark.background);
     expect(light.foreground).not.toBe(dark.foreground);
   });
 
   it("gates the catalogue by plan", () => {
-    expect(isPaletteUnlocked("desk", "free")).toBe(true);
-    expect(isPaletteUnlocked("vellum", "free")).toBe(false);
-    expect(isPaletteUnlocked("vellum", "plus")).toBe(true);
-    expect(isFontUnlocked("alegreya", "free")).toBe(true);
-    expect(isFontUnlocked("literata", "plus")).toBe(false);
-    expect(isFontUnlocked("literata", "pro")).toBe(true);
+    expect(isPaletteUnlocked("midnight", "free")).toBe(true);
+    expect(isPaletteUnlocked("aurora", "free")).toBe(false);
+    expect(isPaletteUnlocked("aurora", "plus")).toBe(true);
+    expect(isPaletteUnlocked("dusk", "plus")).toBe(false);
+    expect(isPaletteUnlocked("dusk", "pro")).toBe(true);
+    expect(isFontUnlocked("literata", "free")).toBe(true);
+    expect(isFontUnlocked("spectral", "plus")).toBe(false);
+    expect(isFontUnlocked("spectral", "pro")).toBe(true);
+    expect(isUiFontUnlocked("schibsted", "free")).toBe(true);
+    expect(isUiFontUnlocked("literata", "plus")).toBe(false);
     expect(isAccentUnlocked("gold", "free")).toBe(true);
-    expect(isAccentUnlocked("moss", "plus")).toBe(false);
+    expect(isAccentUnlocked("violet", "plus")).toBe(false);
+    expect(isAccentUnlocked("violet", "pro")).toBe(true);
     for (const font of FONTS) {
       expect(isFontUnlocked(font.id, "pro")).toBe(true);
     }
+    for (const font of UI_FONTS) {
+      expect(isUiFontUnlocked(font.id, "pro")).toBe(true);
+    }
   });
 
-  it("rejects unknown palette ids", () => {
-    expect(isPaletteId("desk")).toBe(true);
-    expect(isPaletteId("midnight")).toBe(false);
+  it("rejects unknown ids", () => {
+    expect(isPaletteId("midnight")).toBe(true);
+    expect(isPaletteId("desk")).toBe(false);
+    expect(isUiFontId("schibsted")).toBe(true);
+    expect(isUiFontId("papyrus")).toBe(false);
   });
 });

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { PageHeader } from "@/features/app-shell/components/page-header";
+
 /** Pure mapping so the boundary is easy to reason about (and test). */
 export function greetingForHour(hour: number): string {
   if (hour < 12) return "Good morning,";
@@ -11,18 +13,20 @@ export function greetingForHour(hour: number): string {
 
 interface DashboardGreetingProps {
   firstName: string;
-  /** Running-head date, formatted on the server (same markup as PageHeader). */
-  displayDate: string;
+  /** The viewer's local today (ISO), for the readout's machine date. */
+  today: string;
 }
 
 /**
- * Time-aware dashboard header. The server (and the first client render) paint
- * a neutral "Hello," so the streamed HTML matches hydration exactly; the
- * user's local hour is only read after mount, then the greeting settles.
+ * Time-aware dashboard header, styled as the instrument header: the title
+ * leads, a hairline follows, and the date sits below it as readout — never as
+ * an eyebrow. The server (and the first client render) paint a neutral
+ * "Hello," so the streamed HTML matches hydration exactly; the user's local
+ * hour is only read after mount, then the greeting settles.
  */
 export function DashboardGreeting({
   firstName,
-  displayDate,
+  today,
 }: DashboardGreetingProps) {
   const [greeting, setGreeting] = React.useState("Hello,");
 
@@ -33,33 +37,16 @@ export function DashboardGreeting({
     setGreeting(greetingForHour(new Date().getHours()));
   }, []);
 
-  // Props are precomputed by the server page so the streamed HTML and the
-  // first client render agree exactly; only the greeting settles post-mount.
+  // The shared instrument header. Only the greeting settles post-mount; the
+  // date is derived from the same server-computed local day, so SSR and the
+  // first client render agree exactly.
   return (
-    <header>
-      <div className="border-border/70 flex items-baseline justify-between gap-4 border-b pb-3">
-        <span className="text-running-head text-muted-foreground/70">
-          Today
-        </span>
-        <span className="text-muted-foreground/50 font-hand text-base leading-none">
-          {displayDate}
-        </span>
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <p className="text-muted-foreground/70 font-hand text-lg leading-snug">
-            {firstName}&apos;s page, one day at a time
-          </p>
-          <h1 className="text-foreground font-serif text-3xl leading-none font-bold tracking-tight sm:text-4xl">
-            {greeting}{" "}
-            <span className="text-accent font-normal">{firstName}.</span>
-          </h1>
-          <p className="text-body-small text-muted-foreground mt-1">
-            A fresh page for today&apos;s reflection
-          </p>
-        </div>
-      </div>
-    </header>
+    <PageHeader
+      runningHead="Today"
+      title={greeting}
+      accent={`${firstName}.`}
+      description="Your day, observed. One entry at a time, kept to yourself."
+      today={today}
+    />
   );
 }

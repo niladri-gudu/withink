@@ -3,11 +3,7 @@
 import * as React from "react";
 import { Button } from "@withink/ui/button";
 import { cn } from "@withink/utils";
-import {
-  ExternalLink,
-  Loader2,
-  Sparkles,
-} from "lucide-react";
+import { ExternalLink, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -15,7 +11,11 @@ import {
   openCustomerPortalAction,
   type BillingSummary,
 } from "../actions/billing-actions";
-import type { PaidPlan, ResolvedPlan } from "../config/plans";
+import {
+  ENTITLEMENTS,
+  type PaidPlan,
+  type ResolvedPlan,
+} from "../config/plans";
 import { useCheckoutRedirect } from "../hooks/use-checkout-redirect";
 
 const PLAN_LABEL: Record<ResolvedPlan, string> = {
@@ -34,7 +34,7 @@ const UPGRADES: Array<{
   {
     key: "plus",
     name: "Plus",
-    tagline: "Longer memory, more photos, 3 devices.",
+    tagline: `Longer memory, more photos, encrypted sync across ${ENTITLEMENTS.plus.maxConcurrentSessions} devices.`,
     products: [
       { productKey: "plus-monthly", label: "$4.99 / mo" },
       { productKey: "plus-yearly", label: "$39 / yr" },
@@ -51,10 +51,7 @@ const UPGRADES: Array<{
   },
 ];
 
-const STATUS_STYLE: Record<
-  NonNullable<BillingSummary["status"]>,
-  string
-> = {
+const STATUS_STYLE: Record<NonNullable<BillingSummary["status"]>, string> = {
   active: "bg-accent/15 text-accent-foreground",
   past_due: "bg-destructive/15 text-destructive",
   canceled: "bg-secondary text-muted-foreground",
@@ -109,6 +106,26 @@ export function BillingSection() {
     return tier.key !== summary.plan;
   });
 
+  // Read limits from the same matrix the server enforces so the card can
+  // never advertise a cap the plan does not actually honour.
+  const entitlements = ENTITLEMENTS[summary?.plan ?? "free"];
+  const entitlementsGlance = [
+    ["Backup", "Included"],
+    [
+      "Backfill",
+      Number.isFinite(entitlements.backfillDays)
+        ? `${entitlements.backfillDays} days`
+        : "Unlimited",
+    ],
+    ["Photos", formatBytes(entitlements.mediaStorageBytes)],
+    [
+      "Devices",
+      Number.isFinite(entitlements.maxConcurrentSessions)
+        ? String(entitlements.maxConcurrentSessions)
+        : "∞",
+    ],
+  ] as const;
+
   return (
     <div aria-label="Plan and billing">
       {!summary ? (
@@ -162,14 +179,8 @@ export function BillingSection() {
           </div>
 
           {/* Entitlements at a glance */}
-          <div className="grid grid-cols-3 gap-3">
-            {(
-              [
-                ["Backfill", `${summary.plan === "free" ? "14" : summary.plan === "plus" ? "90" : "∞"} days`],
-                ["Photos", formatBytes(summary.plan === "free" ? 100 * 1024 * 1024 : summary.plan === "plus" ? 10 * 1024 * 1024 * 1024 : Number.POSITIVE_INFINITY)],
-                ["Devices", summary.plan === "free" ? "1" : summary.plan === "plus" ? "3" : "∞"],
-              ] as const
-            ).map(([label, value]) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {entitlementsGlance.map(([label, value]) => (
               <div
                 key={label}
                 className="border-border bg-secondary/20 rounded-xl border p-3 text-center sm:p-4"
@@ -196,7 +207,7 @@ export function BillingSection() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       {tier.key === "pro" && (
-                        <Sparkles className="h-4 w-4 text-accent" />
+                        <Sparkles className="text-accent h-4 w-4" />
                       )}
                       <p className="text-foreground font-serif text-base font-semibold">
                         {tier.name}
@@ -211,9 +222,7 @@ export function BillingSection() {
                         variant={tier.key === "pro" ? "default" : "outline"}
                         size="sm"
                         disabled={pendingKey !== null}
-                        onClick={() =>
-                          void startCheckout(product.productKey)
-                        }
+                        onClick={() => void startCheckout(product.productKey)}
                         className="justify-between"
                       >
                         <span>{product.label}</span>

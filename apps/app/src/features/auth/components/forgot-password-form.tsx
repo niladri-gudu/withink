@@ -17,6 +17,12 @@ import {
   forgotPasswordSchema,
   type ForgotPasswordInput,
 } from "../validation/auth";
+import {
+  AuthPlate,
+  FieldLabel,
+  fieldInputClass,
+  quietLinkClass,
+} from "./auth-plate";
 
 export function ForgotPasswordForm() {
   const [isLoading, setIsLoading] = useState(false);
@@ -63,104 +69,83 @@ export function ForgotPasswordForm() {
     }
   };
 
-  return (
-    <div className="bg-card border-border/80 animate-in fade-in mx-auto w-full max-w-md space-y-6 rounded-xl border p-6 shadow-sm duration-300 select-none sm:space-y-8 sm:p-8">
-      {sent ? (
-        <div className="animate-in fade-in zoom-in space-y-5 text-center duration-500">
-          <div className="space-y-1.5">
-            <h2 className="text-h2 text-foreground font-serif font-bold">
-              Check your inbox.
-            </h2>
-            <p className="text-running-head text-muted-foreground">
-              Instructions dispatched • Action required
-            </p>
-          </div>
-          <p className="text-muted-foreground font-serif text-sm leading-relaxed">
-            Recovery instructions have been sent to:
-            <span className="text-foreground decoration-accent/40 mt-2 block font-serif text-xs break-all underline underline-offset-4">
-              {registeredEmail}
+  const backToSignIn = (
+    <Link href={ROUTES.AUTH.LOGIN} className={quietLinkClass}>
+      Back to sign in
+    </Link>
+  );
+
+  if (sent) {
+    return (
+      <AuthPlate
+        title="Check your inbox."
+        subtitle="If an account exists for this address, a reset link is on its way."
+        readout={<span>Action pending / Password reset</span>}
+        footer={
+          <div className="text-center">
+            <span className="text-body-small text-muted-foreground">
+              Remembered it?{" "}
             </span>
-          </p>
-          <div className="pt-2">
-            <Link
-              href={ROUTES.AUTH.LOGIN}
-              className="text-muted-foreground/60 hover:text-foreground border-muted-foreground/20 hover:border-foreground border-b pb-0.5 font-serif text-xs tracking-widest uppercase italic transition-colors"
-            >
-              Return to Sign In
-            </Link>
+            {backToSignIn}
           </div>
+        }
+      >
+        <div className="space-y-2">
+          <span className="text-label text-muted-foreground">Sent to</span>
+          <p className="text-body text-foreground break-all">{registeredEmail}</p>
         </div>
-      ) : (
-        <>
-          <div className="space-y-1.5 text-center sm:text-left">
-            <h1 className="text-h2 text-foreground font-serif font-bold">
-              Forgot password?
-            </h1>
-            <p className="text-running-head text-muted-foreground">
-              We&apos;ll send recovery instructions to your email
-            </p>
-          </div>
+        <p className="text-body-small text-muted-foreground">
+          The link expires in 1 hour. Your diary and its encryption stay exactly
+          as they are until you set a new password.
+        </p>
+      </AuthPlate>
+    );
+  }
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            <div className="space-y-1.5">
-              <div className="flex items-end justify-between">
-                <label
-                  htmlFor="email"
-                  className="text-helper text-muted-foreground/80 ml-1 font-serif tracking-wider"
-                >
-                  Email
-                </label>
-                {errors.email?.message && (
-                  <span
-                    id="email-error"
-                    className="text-destructive animate-in fade-in font-serif text-[10px] tracking-tight uppercase"
-                  >
-                    {errors.email.message}
-                  </span>
-                )}
-              </div>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                placeholder="name@example.com"
-                aria-invalid={!!errors.email}
-                aria-describedby={errors.email ? "email-error" : undefined}
-                className={`h-11 px-4 text-base ${
-                  errors.email
-                    ? "border-destructive/60 focus-visible:ring-destructive/30"
-                    : ""
-                }`}
-                {...register("email")}
-              />
-            </div>
+  return (
+    <AuthPlate
+      title="Reset your password"
+      subtitle="We'll email a link to set a new sign-in password."
+      footer={<div className="text-center">{backToSignIn}</div>}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+        <div className="space-y-2">
+          <FieldLabel
+            htmlFor="email"
+            error={errors.email?.message}
+            errorId="email-error"
+          >
+            Email
+          </FieldLabel>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "email-error" : undefined}
+            className={fieldInputClass(!!errors.email)}
+            {...register("email")}
+          />
+        </div>
 
-            <div className="space-y-3 pt-2 text-center">
-              <Button
-                type="submit"
-                className="relative h-11 w-full cursor-pointer overflow-hidden font-serif text-sm font-medium tracking-[0.15em] uppercase transition-transform hover:scale-[1.01] active:scale-[0.99]"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <div className="bg-primary absolute inset-0 flex items-center justify-center gap-2">
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    <span>Dispatching…</span>
-                  </div>
-                ) : (
-                  "Send Reset Link"
-                )}
-              </Button>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-11 w-full"
+          disabled={isLoading}
+        >
+          {isLoading && (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+          )}
+          {isLoading ? "Sending…" : "Send reset link"}
+        </Button>
+      </form>
 
-              <Link
-                href={ROUTES.AUTH.LOGIN}
-                className="text-muted-foreground/60 hover:text-foreground border-muted-foreground/20 hover:border-foreground inline-block border-b pt-2 pb-0.5 font-serif text-xs tracking-widest uppercase italic transition-colors"
-              >
-                Back to Sign In
-              </Link>
-            </div>
-          </form>
-        </>
-      )}
-    </div>
+      <p className="text-caption text-muted-foreground">
+        Your Diary Password is separate and is never sent to us — this only
+        changes the password that signs you in.
+      </p>
+    </AuthPlate>
   );
 }

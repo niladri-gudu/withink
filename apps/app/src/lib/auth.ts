@@ -14,8 +14,23 @@ import { client, DB_NAME } from "./db";
 import { resend } from "./email";
 import { expoOriginPlugin } from "./expo-auth-plugin";
 
+// Test-only switches are honoured only outside production. Even if the env
+// vars leaked into a production deployment, the limiter and session cache stay
+// on.
+const TEST_BYPASS = !env.IS_PROD;
+
 export const auth = betterAuth({
   database: mongodbAdapter(client.db(DB_NAME), { client }),
+
+  // Better Auth's endpoint rate limiter is correct for production. The
+  // isolated Playwright harness creates many synthetic accounts in one run,
+  // so it disables this limiter (and only this limiter) via env. Customer
+  // recovery/password limiters in the app are untouched.
+  rateLimit: {
+    enabled: !(
+      TEST_BYPASS && process.env.NEXT_TEST_DISABLE_AUTH_RATE_LIMIT === "1"
+    ),
+  },
 
   session: {
     // Signed session payload in a cookie: skips the Mongo session lookup on
@@ -23,14 +38,22 @@ export const auth = betterAuth({
     // SessionCapService kicks, and revokeSessionsOnPasswordReset propagate to
     // other tabs within a minute. Tests disable it to stay on the DB path.
     cookieCache: {
-      enabled: process.env.NEXT_TEST_DISABLE_SESSION_CACHE !== "1",
+      enabled: !(
+        TEST_BYPASS && process.env.NEXT_TEST_DISABLE_SESSION_CACHE === "1"
+      ),
       maxAge: 60,
     },
   },
 
   trustedOrigins: env.IS_PROD
     ? ["https://withink.me", "https://app.withink.me", "withink://"]
-    : ["http://localhost:3000", "https://dev.withink.me", "withink://"],
+    : [
+        "http://localhost:3000",
+        // Isolated Playwright E2E server (never used in production).
+        "http://localhost:3100",
+        "https://dev.withink.me",
+        "withink://",
+      ],
 
   advanced: {
     crossSubDomainCookies: {

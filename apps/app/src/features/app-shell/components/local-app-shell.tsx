@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-
 import type { LocalProfile } from "@withink/core";
 
 import { getLocalDateString } from "@/lib/utils/date";
 import {
+  activateAccountScope,
   clearZkHintCookie,
   readLocalProfile,
   readZkHintCookie,
@@ -17,6 +17,8 @@ import { AppShellSkeleton } from "./app-shell-skeleton";
 
 interface LocalAppShellProps {
   children: React.ReactNode;
+  /** Rail preference resolved from the cookie; painted before hydration. */
+  initialSidebarCollapsed?: boolean | null;
 }
 
 /**
@@ -29,14 +31,17 @@ interface LocalAppShellProps {
  * profile is missing or no longer encrypted, the hint is dropped and the next
  * render falls back to the server-gated shell.
  */
-export function LocalAppShell({ children }: LocalAppShellProps) {
+export function LocalAppShell({
+  children,
+  initialSidebarCollapsed = null,
+}: LocalAppShellProps) {
   const router = useRouter();
   const [profile, setProfile] = React.useState<LocalProfile | null>(null);
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
-    void readLocalProfile().then((stored) => {
+    void readLocalProfile().then(async (stored) => {
       if (cancelled) return;
       const hintAccount = readZkHintCookie();
       if (
@@ -52,6 +57,10 @@ export function LocalAppShell({ children }: LocalAppShellProps) {
         router.refresh();
         return;
       }
+      // Namespace every journal read behind this account (and adopt legacy
+      // unprefixed rows from a build upgrade) before any page reads the cache.
+      await activateAccountScope(stored.accountId, { adoptLegacy: true });
+      if (cancelled) return;
       setProfile(stored);
       setReady(true);
     });
@@ -61,18 +70,18 @@ export function LocalAppShell({ children }: LocalAppShellProps) {
   }, [router]);
 
   if (!ready || !profile) {
-    return <AppShellSkeleton />;
+    return <AppShellSkeleton collapsed={initialSidebarCollapsed ?? false} />;
   }
 
   return (
     <AppShell
       user={profile.user}
-      // The master key is the real gate for ZK content; server actions still
-      // enforce the unlock cookie for writes and sync.
-      sessionUnlocked
-      initialLockSettings={profile.lock}
+      // A local-first boot has no master key in memory yet, so the shell must
+      // resolve the unlock gate from the key's absence — otherwise an
+      // encrypted account would open the editor keyless and hang.
       initialEncryptionSettings={profile.encryption}
       serverToday={getLocalDateString()}
+      initialSidebarCollapsed={initialSidebarCollapsed}
     >
       {children}
     </AppShell>

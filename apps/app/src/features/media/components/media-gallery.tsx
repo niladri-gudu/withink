@@ -130,7 +130,7 @@ export function MediaGallery({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-media-gallery>
       {/* Storage stats card — compact single row on phones, two-part on md+ */}
       <Card className="border-border overflow-hidden rounded-[0.75rem] border">
         <CardContent className="flex flex-col gap-3 p-4 select-none sm:p-5 md:flex-row md:items-center md:gap-5">
@@ -289,7 +289,7 @@ export function MediaGallery({
         </Card>
       ) : viewMode === "grid" ? (
         /* Grid Layout — captions always visible (no hover-only overlay) */
-        <div className="animate-in fade-in grid grid-cols-2 gap-3 duration-300 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
           {filteredFiles.map((file, index) => {
             const filename = file.key.split("/").pop() || "";
             const dateStr = file.lastModified
@@ -304,6 +304,7 @@ export function MediaGallery({
               <button
                 key={file.key}
                 type="button"
+                data-media-thumbnail
                 onClick={() => setLightboxIndex(index)}
                 aria-label={`View memory: ${filename}, ${dateStr}`}
                 className="bg-card border-border focus-visible:ring-ring group relative aspect-square cursor-pointer overflow-hidden rounded-[0.75rem] border text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -335,7 +336,7 @@ export function MediaGallery({
         </div>
       ) : (
         /* List Layout */
-        <div className="animate-in fade-in space-y-2.5 duration-300">
+        <div className="space-y-2.5">
           {filteredFiles.map((file, index) => {
             const filename = file.key.split("/").pop() || "";
             const sizeKB = (file.size / 1024).toFixed(1);
@@ -351,6 +352,7 @@ export function MediaGallery({
               <button
                 key={file.key}
                 type="button"
+                data-media-thumbnail
                 onClick={() => setLightboxIndex(index)}
                 aria-label={`View memory: ${filename}`}
                 className="bg-card/40 border-border/50 hover:bg-card hover:border-accent/40 focus-visible:ring-ring group flex w-full cursor-pointer items-center justify-between rounded-[0.75rem] border p-3.5 text-left transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"

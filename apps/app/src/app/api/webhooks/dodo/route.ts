@@ -12,6 +12,7 @@ import {
   type MappedBillingEvent,
 } from "@/features/billing/services/dodo-webhook-mapping";
 import { EntitlementsService } from "@/features/billing/services/entitlements-service";
+import { SessionCapService } from "@/features/billing/services/session-cap-service";
 
 // Webhook payloads are small JSON documents; anything larger is not a Dodo
 // event and parsing it would only waste memory on a hostile body.
@@ -200,4 +201,9 @@ async function applyBillingEvent(mapped: MappedBillingEvent): Promise<void> {
 
   // Gates read through the entitlements cache — drop it immediately.
   await EntitlementsService.invalidateCache(userId);
+
+  // Apply the new cap right away: a downgrade must not leave the account
+  // signed in on more devices than the plan allows until the next sign-in.
+  // Best-effort inside the service; it never throws.
+  await SessionCapService.enforceForUser(userId);
 }

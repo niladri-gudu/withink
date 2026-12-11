@@ -1,7 +1,22 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   MERIDIAN — the Withink design language.
+   A private observatory for the days of your life: deep indigo night,
+   porcelain daylight, moon-ivory ink, one star-gold accent, aurora cyan for
+   measurement. Every token below is semantic; components never hardcode.
+
+   Mode is carried by `.dark` (next-themes, attribute="class").
+   Palette is carried by `[data-palette]` (appearance catalog).
+   Accent is carried by `[data-accent]` (appearance catalog).
+   User scale is carried by `--ui-scale`, `--journal-size`, `--journal-leading`,
+   `--reading-width`, and `[data-density]` / `[data-reduce-motion]`.
+   ───────────────────────────────────────────────────────────────────────── */
+
 @theme {
-  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "EB Garamond", Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-mono: ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Literata", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Literata", Georgia, Cambria, serif;
+  --font-hand: "Literata", Georgia, Cambria, serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -23,6 +38,13 @@
 
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  /* Readable accent for links and small text; --accent stays for fills. */
+  --color-accent-text: var(--accent-text);
+
+  --color-data: var(--data);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
 
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -40,150 +62,509 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
+  --color-meridian: var(--meridian);
+  --color-tick: var(--tick);
+  --color-grid: var(--grid);
+
+  --radius-xs: 0.25rem;
   --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-plate: 0.875rem;
 
-  /* Transition speeds from timing scale */
-  --transition-duration-instant: 100ms;
-  --transition-duration-fast: 150ms;
-  --transition-duration-standard: 200ms;
-  --transition-duration-slow: 250ms;
+  /* One motion scale for the whole product. Roles, not components:
+     instant = press/hover feedback; fast = exits and toggles;
+     base = entering surfaces (dialogs, sheets, banners);
+     slow = the single authored page/settle moment.
+     Easings: standard enters and moves, exit leaves, linear only sweeps. */
+  --motion-instant: 90ms;
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+  --motion-slow: 300ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
-  --color-mood-1: var(--mood-angry);
-  --color-mood-1-bg: var(--mood-angry-bg);
-  --color-mood-1-border: var(--mood-angry-border);
-  --color-mood-2: var(--mood-sad);
-  --color-mood-2-bg: var(--mood-sad-bg);
-  --color-mood-2-border: var(--mood-sad-border);
-  --color-mood-3: var(--mood-neutral);
-  --color-mood-3-bg: var(--mood-neutral-bg);
-  --color-mood-3-border: var(--mood-neutral-border);
-  --color-mood-4: var(--mood-happy);
-  --color-mood-4-bg: var(--mood-happy-bg);
-  --color-mood-4-border: var(--mood-happy-border);
-  --color-mood-5: var(--mood-radiant);
-  --color-mood-5-bg: var(--mood-radiant-bg);
-  --color-mood-5-border: var(--mood-radiant-border);
+  /* Tailwind's bare `transition` utility reads these. */
+  --default-transition-duration: var(--motion-fast);
+  --default-transition-timing-function: var(--ease-standard);
+
+  --transition-duration-instant: var(--motion-instant);
+  --transition-duration-fast: var(--motion-fast);
+  --transition-duration-standard: var(--motion-base);
+  --transition-duration-slow: var(--motion-slow);
+
+  --color-mood-1: var(--mood-1);
+  --color-mood-1-bg: var(--mood-1-bg);
+  --color-mood-1-border: var(--mood-1-border);
+  --color-mood-2: var(--mood-2);
+  --color-mood-2-bg: var(--mood-2-bg);
+  --color-mood-2-border: var(--mood-2-border);
+  --color-mood-3: var(--mood-3);
+  --color-mood-3-bg: var(--mood-3-bg);
+  --color-mood-3-border: var(--mood-3-border);
+  --color-mood-4: var(--mood-4);
+  --color-mood-4-bg: var(--mood-4-bg);
+  --color-mood-4-border: var(--mood-4-border);
+  --color-mood-5: var(--mood-5);
+  --color-mood-5-bg: var(--mood-5-bg);
+  --color-mood-5-border: var(--mood-5-border);
 }
 
 @layer base {
+  /* ── Daylight: the default light world ─────────────────────────────────── */
   :root {
-    /* Cream/Ivory paper background, dark brown-ink text, warm amber accents */
-    --background: oklch(0.98 0.015 76);
-    --foreground: oklch(0.24 0.03 55);
+    --background: oklch(0.972 0.006 250);
+    --foreground: oklch(0.215 0.031 268);
 
-    --card: oklch(0.99 0.005 76);
-    --card-foreground: oklch(0.24 0.03 55);
+    --card: oklch(0.995 0.002 250);
+    --card-foreground: oklch(0.215 0.031 268);
 
-    --popover: oklch(0.99 0.005 76);
-    --popover-foreground: oklch(0.24 0.03 55);
+    --popover: oklch(0.995 0.002 250);
+    --popover-foreground: oklch(0.215 0.031 268);
 
-    --primary: oklch(0.24 0.03 55);
-    --primary-foreground: oklch(0.98 0.015 76);
+    --primary: oklch(0.215 0.031 268);
+    --primary-foreground: oklch(0.985 0.004 250);
 
-    --secondary: oklch(0.94 0.015 76);
-    --secondary-foreground: oklch(0.24 0.03 55);
+    --secondary: oklch(0.944 0.006 250);
+    --secondary-foreground: oklch(0.215 0.031 268);
 
-    --muted: oklch(0.94 0.015 76);
-    --muted-foreground: oklch(0.45 0.02 60);
+    --muted: oklch(0.944 0.006 250);
+    --muted-foreground: oklch(0.455 0.022 260);
 
-    --accent: oklch(0.78 0.12 75);
-    --accent-foreground: oklch(0.24 0.03 55);
+    --accent: oklch(0.46 0.1 78);
+    --accent-foreground: oklch(0.995 0.002 250);
+    --accent-soft: oklch(0.46 0.1 78 / 0.1);
+    /* Clamp toward the foreground so accent-coloured text/links clear 4.5:1
+       even for low-contrast curated hues. Fills keep the pure --accent. */
+    --accent-text: color-mix(in oklab, var(--accent) 72%, var(--foreground));
 
-    --destructive: oklch(0.6 0.14 25);
-    --destructive-foreground: oklch(0.98 0.015 76);
+    --data: oklch(0.45 0.085 210);
+    --success: oklch(0.46 0.09 155);
+    --warning: oklch(0.55 0.12 72);
 
-    --border: oklch(0.9 0.015 76);
-    --input: oklch(0.9 0.015 76);
-    --ring: oklch(0.24 0.03 55);
-    --radius: 0.75rem;
+    --destructive: oklch(0.52 0.16 27);
+    --destructive-foreground: oklch(0.995 0.002 250);
 
-    --sidebar: oklch(0.96 0.015 76);
-    --sidebar-foreground: oklch(0.24 0.03 55);
-    --sidebar-primary: oklch(0.24 0.03 55);
-    --sidebar-primary-foreground: oklch(0.98 0.015 76);
-    --sidebar-accent: oklch(0.92 0.015 76);
-    --sidebar-accent-foreground: oklch(0.24 0.03 55);
-    --sidebar-border: oklch(0.9 0.015 76);
-    --sidebar-ring: oklch(0.24 0.03 55);
+    --border: oklch(0.895 0.008 255);
+    --input: oklch(0.885 0.008 255);
+    --ring: oklch(0.46 0.1 78);
+    --radius: 0.625rem;
 
-    --withink-paper-scale: 1;
+    --sidebar: oklch(0.958 0.006 250);
+    --sidebar-foreground: oklch(0.215 0.031 268);
+    --sidebar-primary: oklch(0.215 0.031 268);
+    --sidebar-primary-foreground: oklch(0.985 0.004 250);
+    --sidebar-accent: oklch(0.928 0.008 252);
+    --sidebar-accent-foreground: oklch(0.215 0.031 268);
+    --sidebar-border: oklch(0.895 0.008 255);
+    --sidebar-ring: oklch(0.46 0.1 78);
 
-    /* Mood rating custom variables — one warm gold ramp, dark umber to bright
-       old-paper gold. Mood never leaves the archival band (One Accent Rule). */
-    --mood-angry: oklch(0.38 0.08 55);
-    --mood-angry-bg: oklch(0.38 0.08 55 / 0.1);
-    --mood-angry-border: oklch(0.38 0.08 55 / 0.2);
-    --mood-sad: oklch(0.43 0.075 62);
-    --mood-sad-bg: oklch(0.43 0.075 62 / 0.1);
-    --mood-sad-border: oklch(0.43 0.075 62 / 0.2);
-    --mood-neutral: oklch(0.48 0.07 70);
-    --mood-neutral-bg: oklch(0.48 0.07 70 / 0.12);
-    --mood-neutral-border: oklch(0.48 0.07 70 / 0.24);
-    --mood-happy: oklch(0.54 0.075 75);
-    --mood-happy-bg: oklch(0.54 0.075 75 / 0.12);
-    --mood-happy-border: oklch(0.54 0.075 75 / 0.24);
-    --mood-radiant: oklch(0.7 0.1 75);
-    --mood-radiant-bg: oklch(0.7 0.1 75 / 0.16);
-    --mood-radiant-border: oklch(0.7 0.1 75 / 0.3);
+    --meridian: oklch(0.82 0.01 255);
+    --tick: oklch(0.71 0.012 255);
+    --grid: oklch(0.9 0.009 255 / 0.55);
+
+    /* User-controlled reading prefs */
+    --ui-scale: 1;
+    --journal-size: 1.1875rem;
+    --journal-leading: 1.75;
+    --reading-width: 66ch;
+    --surface-pad: 1.5rem;
+
+    /* Mood readings: ember → slate → neutral → aurora → star gold */
+    --mood-1: oklch(0.5 0.15 27);
+    --mood-1-bg: oklch(0.5 0.15 27 / 0.1);
+    --mood-1-border: oklch(0.5 0.15 27 / 0.22);
+    --mood-2: oklch(0.49 0.08 250);
+    --mood-2-bg: oklch(0.49 0.08 250 / 0.1);
+    --mood-2-border: oklch(0.49 0.08 250 / 0.22);
+    --mood-3: oklch(0.5 0.02 260);
+    --mood-3-bg: oklch(0.5 0.02 260 / 0.09);
+    --mood-3-border: oklch(0.5 0.02 260 / 0.2);
+    --mood-4: oklch(0.47 0.1 155);
+    --mood-4-bg: oklch(0.47 0.1 155 / 0.1);
+    --mood-4-border: oklch(0.47 0.1 155 / 0.22);
+    --mood-5: oklch(0.55 0.13 80);
+    --mood-5-bg: oklch(0.55 0.13 80 / 0.12);
+    --mood-5-border: oklch(0.55 0.13 80 / 0.26);
   }
 
+  /* ── Midnight: the default dark world ──────────────────────────────────── */
   .dark {
-    /* Low-strain warm charcoal, cream-colored text */
-    --background: oklch(0.18 0.01 70);
-    --foreground: oklch(0.92 0.01 75);
+    --background: oklch(0.155 0.028 268);
+    --foreground: oklch(0.945 0.012 88);
 
-    --card: oklch(0.22 0.01 70);
-    --card-foreground: oklch(0.92 0.01 75);
+    --card: oklch(0.198 0.028 268);
+    --card-foreground: oklch(0.945 0.012 88);
 
-    --popover: oklch(0.22 0.01 70);
-    --popover-foreground: oklch(0.92 0.01 75);
+    --popover: oklch(0.212 0.028 268);
+    --popover-foreground: oklch(0.945 0.012 88);
 
-    --primary: oklch(0.92 0.01 75);
-    --primary-foreground: oklch(0.18 0.01 70);
+    --primary: oklch(0.945 0.012 88);
+    --primary-foreground: oklch(0.155 0.028 268);
 
-    --secondary: oklch(0.25 0.01 70);
-    --secondary-foreground: oklch(0.92 0.01 75);
+    --secondary: oklch(0.238 0.026 268);
+    --secondary-foreground: oklch(0.945 0.012 88);
 
-    --muted: oklch(0.25 0.01 70);
-    --muted-foreground: oklch(0.65 0.01 75);
+    --muted: oklch(0.238 0.026 268);
+    --muted-foreground: oklch(0.7 0.02 258);
 
-    --accent: oklch(0.7 0.1 75);
-    --accent-foreground: oklch(0.18 0.01 70);
+    --accent: oklch(0.835 0.115 84);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.835 0.115 84 / 0.13);
+    --accent-text: color-mix(in oklab, var(--accent) 78%, var(--foreground));
 
-    --destructive: oklch(0.55 0.1 25);
-    --destructive-foreground: oklch(0.92 0.01 75);
+    --data: oklch(0.78 0.09 195);
+    --success: oklch(0.78 0.09 155);
+    --warning: oklch(0.82 0.11 80);
 
-    --border: oklch(0.28 0.01 70);
-    --input: oklch(0.28 0.01 70);
-    --ring: oklch(0.92 0.01 75);
+    --destructive: oklch(0.68 0.15 28);
+    --destructive-foreground: oklch(0.155 0.028 268);
 
-    --sidebar: oklch(0.15 0.01 70);
-    --sidebar-foreground: oklch(0.92 0.01 75);
-    --sidebar-primary: oklch(0.92 0.01 75);
-    --sidebar-primary-foreground: oklch(0.18 0.01 70);
-    --sidebar-accent: oklch(0.22 0.01 70);
-    --sidebar-accent-foreground: oklch(0.92 0.01 75);
-    --sidebar-border: oklch(0.2 0.01 70);
-    --sidebar-ring: oklch(0.92 0.01 75);
+    --border: oklch(0.305 0.024 268);
+    --input: oklch(0.315 0.024 268);
+    --ring: oklch(0.835 0.115 84);
 
-    /* Mood rating custom variables — gold ramp tuned for the dark desk */
-    --mood-angry: oklch(0.72 0.06 60);
-    --mood-angry-bg: oklch(0.72 0.06 60 / 0.14);
-    --mood-angry-border: oklch(0.72 0.06 60 / 0.28);
-    --mood-sad: oklch(0.76 0.065 65);
-    --mood-sad-bg: oklch(0.76 0.065 65 / 0.14);
-    --mood-sad-border: oklch(0.76 0.065 65 / 0.28);
-    --mood-neutral: oklch(0.8 0.07 70);
-    --mood-neutral-bg: oklch(0.8 0.07 70 / 0.15);
-    --mood-neutral-border: oklch(0.8 0.07 70 / 0.3);
-    --mood-happy: oklch(0.84 0.085 73);
-    --mood-happy-bg: oklch(0.84 0.085 73 / 0.16);
-    --mood-happy-border: oklch(0.84 0.085 73 / 0.32);
-    --mood-radiant: oklch(0.9 0.09 76);
-    --mood-radiant-bg: oklch(0.9 0.09 76 / 0.2);
-    --mood-radiant-border: oklch(0.9 0.09 76 / 0.4);
+    --sidebar: oklch(0.132 0.026 268);
+    --sidebar-foreground: oklch(0.945 0.012 88);
+    --sidebar-primary: oklch(0.945 0.012 88);
+    --sidebar-primary-foreground: oklch(0.132 0.026 268);
+    --sidebar-accent: oklch(0.212 0.026 268);
+    --sidebar-accent-foreground: oklch(0.945 0.012 88);
+    --sidebar-border: oklch(0.28 0.024 268);
+    --sidebar-ring: oklch(0.835 0.115 84);
+
+    --meridian: oklch(0.335 0.024 268);
+    --tick: oklch(0.43 0.022 268);
+    --grid: oklch(0.3 0.024 268 / 0.5);
+
+    --mood-1: oklch(0.7 0.14 28);
+    --mood-1-bg: oklch(0.7 0.14 28 / 0.14);
+    --mood-1-border: oklch(0.7 0.14 28 / 0.28);
+    --mood-2: oklch(0.72 0.09 250);
+    --mood-2-bg: oklch(0.72 0.09 250 / 0.14);
+    --mood-2-border: oklch(0.72 0.09 250 / 0.28);
+    --mood-3: oklch(0.7 0.02 260);
+    --mood-3-bg: oklch(0.7 0.02 260 / 0.12);
+    --mood-3-border: oklch(0.7 0.02 260 / 0.24);
+    --mood-4: oklch(0.76 0.1 155);
+    --mood-4-bg: oklch(0.76 0.1 155 / 0.14);
+    --mood-4-border: oklch(0.76 0.1 155 / 0.28);
+    --mood-5: oklch(0.84 0.13 84);
+    --mood-5-bg: oklch(0.84 0.13 84 / 0.16);
+    --mood-5-border: oklch(0.84 0.13 84 / 0.32);
+  }
+
+  /* ── Palette: Aurora (deep teal / misty sage) ──────────────────────────── */
+  [data-palette="aurora"] {
+    --background: oklch(0.972 0.008 180);
+    --foreground: oklch(0.21 0.03 190);
+    --card: oklch(0.995 0.004 180);
+    --card-foreground: oklch(0.21 0.03 190);
+    --popover: oklch(0.995 0.004 180);
+    --popover-foreground: oklch(0.21 0.03 190);
+    --primary: oklch(0.21 0.03 190);
+    --primary-foreground: oklch(0.985 0.004 180);
+    --secondary: oklch(0.944 0.01 180);
+    --secondary-foreground: oklch(0.21 0.03 190);
+    --muted: oklch(0.944 0.01 180);
+    --muted-foreground: oklch(0.455 0.025 185);
+    --accent: oklch(0.45 0.09 165);
+    --accent-foreground: oklch(0.995 0.004 180);
+    --accent-soft: oklch(0.45 0.09 165 / 0.1);
+    --data: oklch(0.45 0.09 195);
+    --ring: oklch(0.45 0.09 165);
+    --border: oklch(0.895 0.012 180);
+    --input: oklch(0.885 0.012 180);
+    --sidebar: oklch(0.958 0.008 180);
+    --sidebar-border: oklch(0.895 0.012 180);
+    --sidebar-accent: oklch(0.928 0.012 180);
+    --meridian: oklch(0.82 0.015 185);
+    --tick: oklch(0.71 0.016 185);
+    --grid: oklch(0.9 0.012 185 / 0.55);
+  }
+  .dark[data-palette="aurora"] {
+    --background: oklch(0.15 0.03 190);
+    --foreground: oklch(0.94 0.015 160);
+    --card: oklch(0.195 0.03 190);
+    --card-foreground: oklch(0.94 0.015 160);
+    --popover: oklch(0.21 0.03 190);
+    --popover-foreground: oklch(0.94 0.015 160);
+    --primary: oklch(0.94 0.015 160);
+    --primary-foreground: oklch(0.15 0.03 190);
+    --secondary: oklch(0.235 0.028 190);
+    --secondary-foreground: oklch(0.94 0.015 160);
+    --muted: oklch(0.235 0.028 190);
+    --muted-foreground: oklch(0.7 0.022 175);
+    --accent: oklch(0.84 0.12 165);
+    --accent-foreground: oklch(0.15 0.03 190);
+    --accent-soft: oklch(0.84 0.12 165 / 0.13);
+    --data: oklch(0.8 0.09 195);
+    --ring: oklch(0.84 0.12 165);
+    --border: oklch(0.3 0.026 190);
+    --input: oklch(0.31 0.026 190);
+    --sidebar: oklch(0.128 0.028 190);
+    --sidebar-border: oklch(0.275 0.026 190);
+    --sidebar-accent: oklch(0.21 0.028 190);
+    --meridian: oklch(0.33 0.026 190);
+    --tick: oklch(0.43 0.024 190);
+    --grid: oklch(0.3 0.026 190 / 0.5);
+  }
+
+  /* ── Palette: Ember (warm charcoal / amber) ───────────────────────────── */
+  [data-palette="ember"] {
+    --background: oklch(0.974 0.007 72);
+    --foreground: oklch(0.225 0.028 50);
+    --card: oklch(0.995 0.003 72);
+    --card-foreground: oklch(0.225 0.028 50);
+    --popover: oklch(0.995 0.003 72);
+    --popover-foreground: oklch(0.225 0.028 50);
+    --primary: oklch(0.225 0.028 50);
+    --primary-foreground: oklch(0.985 0.004 72);
+    --secondary: oklch(0.946 0.009 72);
+    --secondary-foreground: oklch(0.225 0.028 50);
+    --muted: oklch(0.946 0.009 72);
+    --muted-foreground: oklch(0.465 0.022 55);
+    --accent: oklch(0.47 0.12 55);
+    --accent-foreground: oklch(0.995 0.003 72);
+    --accent-soft: oklch(0.47 0.12 55 / 0.1);
+    --data: oklch(0.47 0.08 220);
+    --ring: oklch(0.47 0.12 55);
+    --border: oklch(0.897 0.01 72);
+    --input: oklch(0.887 0.01 72);
+    --sidebar: oklch(0.96 0.007 72);
+    --sidebar-border: oklch(0.897 0.01 72);
+    --sidebar-accent: oklch(0.93 0.01 72);
+    --meridian: oklch(0.82 0.012 70);
+    --tick: oklch(0.71 0.014 70);
+    --grid: oklch(0.9 0.01 70 / 0.55);
+  }
+  .dark[data-palette="ember"] {
+    --background: oklch(0.16 0.018 45);
+    --foreground: oklch(0.945 0.012 85);
+    --card: oklch(0.205 0.02 45);
+    --card-foreground: oklch(0.945 0.012 85);
+    --popover: oklch(0.22 0.02 45);
+    --popover-foreground: oklch(0.945 0.012 85);
+    --primary: oklch(0.945 0.012 85);
+    --primary-foreground: oklch(0.16 0.018 45);
+    --secondary: oklch(0.242 0.02 45);
+    --secondary-foreground: oklch(0.945 0.012 85);
+    --muted: oklch(0.242 0.02 45);
+    --muted-foreground: oklch(0.7 0.018 70);
+    --accent: oklch(0.82 0.13 70);
+    --accent-foreground: oklch(0.16 0.018 45);
+    --accent-soft: oklch(0.82 0.13 70 / 0.13);
+    --data: oklch(0.78 0.08 215);
+    --ring: oklch(0.82 0.13 70);
+    --border: oklch(0.305 0.018 45);
+    --input: oklch(0.315 0.018 45);
+    --sidebar: oklch(0.138 0.018 45);
+    --sidebar-border: oklch(0.28 0.018 45);
+    --sidebar-accent: oklch(0.215 0.018 45);
+    --meridian: oklch(0.335 0.018 45);
+    --tick: oklch(0.43 0.018 45);
+    --grid: oklch(0.3 0.018 45 / 0.5);
+  }
+
+  /* ── Palette: Lunar (graphite / pale blue) ────────────────────────────── */
+  [data-palette="lunar"] {
+    --background: oklch(0.974 0.004 240);
+    --foreground: oklch(0.22 0.015 250);
+    --card: oklch(0.996 0.002 240);
+    --card-foreground: oklch(0.22 0.015 250);
+    --popover: oklch(0.996 0.002 240);
+    --popover-foreground: oklch(0.22 0.015 250);
+    --primary: oklch(0.22 0.015 250);
+    --primary-foreground: oklch(0.986 0.003 240);
+    --secondary: oklch(0.944 0.005 240);
+    --secondary-foreground: oklch(0.22 0.015 250);
+    --muted: oklch(0.944 0.005 240);
+    --muted-foreground: oklch(0.46 0.015 248);
+    --accent: oklch(0.45 0.08 250);
+    --accent-foreground: oklch(0.996 0.002 240);
+    --accent-soft: oklch(0.45 0.08 250 / 0.1);
+    --data: oklch(0.45 0.07 270);
+    --ring: oklch(0.45 0.08 250);
+    --border: oklch(0.895 0.006 245);
+    --input: oklch(0.885 0.006 245);
+    --sidebar: oklch(0.96 0.004 240);
+    --sidebar-border: oklch(0.895 0.006 245);
+    --sidebar-accent: oklch(0.93 0.006 245);
+    --meridian: oklch(0.82 0.008 245);
+    --tick: oklch(0.71 0.01 245);
+    --grid: oklch(0.9 0.006 245 / 0.55);
+  }
+  .dark[data-palette="lunar"] {
+    --background: oklch(0.168 0.01 250);
+    --foreground: oklch(0.94 0.006 240);
+    --card: oklch(0.21 0.012 250);
+    --card-foreground: oklch(0.94 0.006 240);
+    --popover: oklch(0.225 0.012 250);
+    --popover-foreground: oklch(0.94 0.006 240);
+    --primary: oklch(0.94 0.006 240);
+    --primary-foreground: oklch(0.168 0.01 250);
+    --secondary: oklch(0.248 0.012 250);
+    --secondary-foreground: oklch(0.94 0.006 240);
+    --muted: oklch(0.248 0.012 250);
+    --muted-foreground: oklch(0.7 0.01 245);
+    --accent: oklch(0.8 0.08 245);
+    --accent-foreground: oklch(0.168 0.01 250);
+    --accent-soft: oklch(0.8 0.08 245 / 0.13);
+    --data: oklch(0.78 0.07 200);
+    --ring: oklch(0.8 0.08 245);
+    --border: oklch(0.31 0.012 250);
+    --input: oklch(0.32 0.012 250);
+    --sidebar: oklch(0.146 0.01 250);
+    --sidebar-border: oklch(0.285 0.012 250);
+    --sidebar-accent: oklch(0.22 0.012 250);
+    --meridian: oklch(0.34 0.012 250);
+    --tick: oklch(0.44 0.012 250);
+    --grid: oklch(0.31 0.012 250 / 0.5);
+  }
+
+  /* ── Palette: Dusk (plum / rose) ─────────────────────────────────────── */
+  [data-palette="dusk"] {
+    --background: oklch(0.974 0.007 330);
+    --foreground: oklch(0.23 0.03 330);
+    --card: oklch(0.996 0.003 330);
+    --card-foreground: oklch(0.23 0.03 330);
+    --popover: oklch(0.996 0.003 330);
+    --popover-foreground: oklch(0.23 0.03 330);
+    --primary: oklch(0.23 0.03 330);
+    --primary-foreground: oklch(0.986 0.003 330);
+    --secondary: oklch(0.946 0.009 330);
+    --secondary-foreground: oklch(0.23 0.03 330);
+    --muted: oklch(0.946 0.009 330);
+    --muted-foreground: oklch(0.465 0.025 330);
+    --accent: oklch(0.47 0.11 345);
+    --accent-foreground: oklch(0.996 0.003 330);
+    --accent-soft: oklch(0.47 0.11 345 / 0.1);
+    --data: oklch(0.47 0.08 250);
+    --ring: oklch(0.47 0.11 345);
+    --border: oklch(0.897 0.01 330);
+    --input: oklch(0.887 0.01 330);
+    --sidebar: oklch(0.96 0.007 330);
+    --sidebar-border: oklch(0.897 0.01 330);
+    --sidebar-accent: oklch(0.93 0.01 330);
+    --meridian: oklch(0.82 0.012 330);
+    --tick: oklch(0.71 0.014 330);
+    --grid: oklch(0.9 0.01 330 / 0.55);
+  }
+  .dark[data-palette="dusk"] {
+    --background: oklch(0.16 0.025 320);
+    --foreground: oklch(0.945 0.012 330);
+    --card: oklch(0.205 0.025 320);
+    --card-foreground: oklch(0.945 0.012 330);
+    --popover: oklch(0.22 0.025 320);
+    --popover-foreground: oklch(0.945 0.012 330);
+    --primary: oklch(0.945 0.012 330);
+    --primary-foreground: oklch(0.16 0.025 320);
+    --secondary: oklch(0.242 0.024 320);
+    --secondary-foreground: oklch(0.945 0.012 330);
+    --muted: oklch(0.242 0.024 320);
+    --muted-foreground: oklch(0.7 0.02 325);
+    --accent: oklch(0.8 0.1 350);
+    --accent-foreground: oklch(0.16 0.025 320);
+    --accent-soft: oklch(0.8 0.1 350 / 0.13);
+    --data: oklch(0.78 0.07 250);
+    --ring: oklch(0.8 0.1 350);
+    --border: oklch(0.305 0.024 320);
+    --input: oklch(0.315 0.024 320);
+    --sidebar: oklch(0.138 0.024 320);
+    --sidebar-border: oklch(0.28 0.024 320);
+    --sidebar-accent: oklch(0.215 0.024 320);
+    --meridian: oklch(0.335 0.024 320);
+    --tick: oklch(0.43 0.022 320);
+    --grid: oklch(0.3 0.024 320 / 0.5);
+  }
+
+  /* ── Accents (override the palette's own accent + ring) ────────────────── */
+  [data-accent="gold"] {
+    --accent: oklch(0.46 0.1 78);
+    --accent-foreground: oklch(0.996 0.002 250);
+    --accent-soft: oklch(0.46 0.1 78 / 0.1);
+    --ring: oklch(0.46 0.1 78);
+  }
+  .dark[data-accent="gold"] {
+    --accent: oklch(0.835 0.115 84);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.835 0.115 84 / 0.13);
+    --ring: oklch(0.835 0.115 84);
+  }
+  [data-accent="azure"] {
+    --accent: oklch(0.45 0.1 235);
+    --accent-foreground: oklch(0.996 0.002 240);
+    --accent-soft: oklch(0.45 0.1 235 / 0.1);
+    --ring: oklch(0.45 0.1 235);
+  }
+  .dark[data-accent="azure"] {
+    --accent: oklch(0.8 0.1 235);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.8 0.1 235 / 0.13);
+    --ring: oklch(0.8 0.1 235);
+  }
+  [data-accent="sage"] {
+    --accent: oklch(0.45 0.09 160);
+    --accent-foreground: oklch(0.996 0.002 160);
+    --accent-soft: oklch(0.45 0.09 160 / 0.1);
+    --ring: oklch(0.45 0.09 160);
+  }
+  .dark[data-accent="sage"] {
+    --accent: oklch(0.82 0.1 160);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.82 0.1 160 / 0.13);
+    --ring: oklch(0.82 0.1 160);
+  }
+  [data-accent="ember"] {
+    --accent: oklch(0.5 0.15 32);
+    --accent-foreground: oklch(0.996 0.002 32);
+    --accent-soft: oklch(0.5 0.15 32 / 0.1);
+    --ring: oklch(0.5 0.15 32);
+  }
+  .dark[data-accent="ember"] {
+    --accent: oklch(0.78 0.14 35);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.78 0.14 35 / 0.13);
+    --ring: oklch(0.78 0.14 35);
+  }
+  [data-accent="rose"] {
+    --accent: oklch(0.49 0.12 350);
+    --accent-foreground: oklch(0.996 0.002 350);
+    --accent-soft: oklch(0.49 0.12 350 / 0.1);
+    --ring: oklch(0.49 0.12 350);
+  }
+  .dark[data-accent="rose"] {
+    --accent: oklch(0.82 0.1 350);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.82 0.1 350 / 0.13);
+    --ring: oklch(0.82 0.1 350);
+  }
+  [data-accent="violet"] {
+    --accent: oklch(0.46 0.11 295);
+    --accent-foreground: oklch(0.996 0.002 295);
+    --accent-soft: oklch(0.46 0.11 295 / 0.1);
+    --ring: oklch(0.46 0.11 295);
+  }
+  .dark[data-accent="violet"] {
+    --accent: oklch(0.8 0.1 295);
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.8 0.1 295 / 0.13);
+    --ring: oklch(0.8 0.1 295);
+  }
+
+  /* Custom accent: the hue comes from the preference slider. */
+  [data-accent="custom"] {
+    --accent: oklch(0.46 0.1 var(--accent-hue, 78));
+    --accent-foreground: oklch(0.996 0.002 240);
+    --accent-soft: oklch(0.46 0.1 var(--accent-hue, 78) / 0.1);
+    --ring: oklch(0.46 0.1 var(--accent-hue, 78));
+  }
+  .dark[data-accent="custom"] {
+    --accent: oklch(0.835 0.115 var(--accent-hue, 84));
+    --accent-foreground: oklch(0.155 0.028 268);
+    --accent-soft: oklch(0.835 0.115 var(--accent-hue, 84) / 0.13);
+    --ring: oklch(0.835 0.115 var(--accent-hue, 84));
   }
 }
 
@@ -194,13 +575,35 @@
   }
 
   html {
-    font-size: calc(16px * var(--withink-paper-scale, 1));
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+    font-size: calc(16px * var(--ui-scale, 1));
+    /* Native controls, scrollbars and form widgets follow the app's skin,
+       not just the OS preference. */
+    color-scheme: light;
+    scrollbar-color: var(--tick) transparent;
+    scrollbar-width: thin;
+    caret-color: var(--accent);
   }
 
-  html::-webkit-scrollbar {
-    display: none;
+  html.dark {
+    color-scheme: dark;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--tick);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    background-clip: content-box;
   }
 
   body {
@@ -209,46 +612,38 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Targeted smooth theme transitions for layout containers and copy, preventing global performance jank.
-     Gated behind prefers-color-scheme-independent motion preference: users who
-     ask the OS for reduced motion get instant theme switches. */
+  /* Feedback belongs to controls, not to every box on the page. Limiting the
+     catch-all to interactive elements keeps hovers at the fast step and stops
+     layout containers from cross-fading under a route swap (which read as lag,
+     not as a transition). Route settles are JS-driven and live in
+     route-transition.tsx; theme changes use the View Transition below. */
   @media (prefers-reduced-motion: no-preference) {
-    body,
-    header,
-    footer,
-    aside,
-    main,
-    section,
-    article,
-    div,
+    a,
     button,
     input,
     textarea,
-    a,
-    span,
-    p,
-    h1,
-    h2,
-    h3,
-    h4,
-    h5,
-    h6,
-    nav,
+    select,
+    summary,
+    label,
+    [role="button"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="option"],
     svg {
       transition-property: color, background-color, border-color,
-        text-decoration-color, fill, stroke, box-shadow;
-      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-      transition-duration: 250ms;
+        text-decoration-color, fill, stroke, box-shadow, opacity;
+      transition-timing-function: var(--ease-standard);
+      transition-duration: var(--motion-fast);
     }
 
-    /* View Transition API styles for smooth cross-fade theme transitions */
     ::view-transition-old(root) {
-      animation: 200ms cubic-bezier(0.4, 0, 0.2, 1) both fade-out;
+      animation: var(--motion-base) var(--ease-exit) both fade-out;
     }
     ::view-transition-new(root) {
-      animation: 200ms cubic-bezier(0.4, 0, 0.2, 1) both fade-in;
+      animation: var(--motion-fast) var(--ease-standard) both fade-in;
     }
   }
 
@@ -278,14 +673,247 @@
     background-color: var(--accent);
     color: var(--accent-foreground);
   }
+
+  a {
+    text-underline-offset: 3px;
+    text-decoration-thickness: from-font;
+  }
+
+  /* User preference: reduced motion wins over every authored animation. */
+  [data-reduce-motion="true"] *,
+  [data-reduce-motion="true"] *::before,
+  [data-reduce-motion="true"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A one-shot 0.001ms pulse still flashes once; skeletons should be calm. */
+  [data-reduce-motion="true"] .animate-pulse {
+    animation: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+
+    .animate-pulse {
+      animation: none !important;
+    }
+  }
 }
 
-/* Settings disclosure reveal (phones only — desktop sections never animate).
-   Runs when the class is applied, i.e. each time a collapsed group opens. */
-@keyframes withink-disclosure-in {
+/* ── Typography scale ──────────────────────────────────────────────────── */
+
+@utility text-display {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 2rem + 4.4vw, 5rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+@utility text-hero {
+  font-family: var(--font-display);
+  font-size: clamp(2.125rem, 1.7rem + 2.4vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+@utility text-h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.875rem, 1.55rem + 1.3vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@utility text-h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.3rem + 0.8vw, 2rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+@utility text-h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+@utility text-title {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+@utility text-subtitle {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+@utility text-body-large {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+@utility text-body {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+@utility text-body-small {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+@utility text-caption {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+@utility text-label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@utility text-helper {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+
+/* Instrument readout: timestamps, counts, plotted values. Tabular by default. */
+@utility text-readout {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+/* The journal voice: the reading serif at the user's chosen measure. */
+@utility text-journal {
+  font-family: var(--font-serif);
+  font-size: var(--journal-size);
+  line-height: var(--journal-leading);
+  font-weight: 400;
+  letter-spacing: -0.003em;
+}
+
+/* Compatibility aliases from the previous world. Redefined, not removed. */
+@utility text-running-head {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@utility text-hand {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/* ── Instrument furniture ──────────────────────────────────────────────── */
+
+@utility grid-field {
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@utility grid-field-dense {
+  background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@utility meridian-rule {
+  background-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--meridian) 12%,
+    var(--meridian) 88%,
+    transparent
+  );
+}
+
+/* ── Density preference ────────────────────────────────────────────────── */
+
+[data-density="compact"] {
+  --surface-pad: 1rem;
+}
+
+/* ── Motion grammar ────────────────────────────────────────────────────── */
+
+@keyframes meridian-draw {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes node-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -293,44 +921,27 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) and (max-width: 63.98rem) {
-  .animate-disclosure {
-    animation: withink-disclosure-in 200ms ease-out both;
+@keyframes scan-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
   }
 }
 
-/* Centered dialogs: the resting offset must NOT live in a Tailwind translate
-   utility — under Tailwind v4 that is the standalone `translate` property,
-   which composes with the overlay animation's animated `transform` and
-   double-offsets the panel. The animation's --withink-overlay-rest carries
-   the centering while motion is allowed; reduced-motion users (no animation)
-   get the static offset here instead. */
-.overlay-centered {
-  translate: 0 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay-centered {
-    translate: -50% -50%;
+@media (prefers-reduced-motion: no-preference) {
+  .meridian-draw {
+    transform-origin: top;
+    animation: meridian-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .settle-in {
+    animation: settle-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
-/* Custom Scrollbar and Utility Classes */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+/* ── Overlay motion (unchanged contract, retuned curves) ───────────────── */
 
-/* ─── Overlay motion ───────────────────────────────────────────────────────
-   Sheets, dialogs, and drawers animate from Radix's [data-state]. A panel
-   declares its placement by setting two custom properties (enter/exit
-   transforms); the resting transform is a third so centered dialogs keep
-   their -50% offset. Keyframes live here once — components only set vars.
-   Reduced-motion users get instant open/close (no animation → Radix's
-   Presence unmounts immediately). */
 @keyframes withink-overlay-fade-in {
   from {
     opacity: 0;
@@ -373,152 +984,93 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-slot="overlay-veil"][data-state="open"] {
-    animation: withink-overlay-fade-in 200ms ease-out both;
+    animation: withink-overlay-fade-in var(--motion-base) var(--ease-standard)
+      both;
   }
-
   [data-slot="overlay-veil"][data-state="closed"] {
-    animation: withink-overlay-fade-out 150ms ease-out both;
+    animation: withink-overlay-fade-out var(--motion-fast) var(--ease-exit) both;
   }
-
   [data-slot="overlay-panel"][data-state="open"] {
-    animation: withink-overlay-slide-in 200ms cubic-bezier(0.32, 0.72, 0, 1)
+    animation: withink-overlay-slide-in var(--motion-base) var(--ease-standard)
       both;
   }
-
   [data-slot="overlay-panel"][data-state="closed"] {
-    animation: withink-overlay-slide-out 150ms cubic-bezier(0.32, 0.72, 0, 1)
+    animation: withink-overlay-slide-out var(--motion-fast) var(--ease-exit)
       both;
+  }
+}
+
+/* The in-app reduced-motion switch must beat the media-gated rules above
+   without relying on a 0.001ms animation (which still paints one frame). */
+[data-reduce-motion="true"] [data-slot="overlay-veil"],
+[data-reduce-motion="true"] [data-slot="overlay-panel"] {
+  animation: none !important;
+}
+
+/* Popovers, menus and tooltips share one surface entrance. It animates the
+   `scale`/`translate` properties rather than `transform`, so it never fights
+   the inline transform Radix uses for placement. */
+@keyframes withink-surface-in {
+  from {
+    opacity: 0;
+    scale: 0.985;
+    translate: 0 3px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+.surface-in {
+  animation: withink-surface-in var(--motion-fast) var(--ease-standard) both;
+}
+
+[data-reduce-motion="true"] .surface-in {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-in {
+    animation: none !important;
   }
 }
 
 .card-blur {
-  backdrop-filter: blur(12px);
-  background-color: color-mix(in oklch, var(--card), transparent 40%);
+  backdrop-filter: blur(14px) saturate(1.1);
+  background-color: color-mix(in oklch, var(--card), transparent 35%);
   border: 1px solid var(--border);
 }
 
-/* Typography Scale Utilities
-   Display/headline steps are fluid: each clamps between a phone minimum and
-   the fixed desktop size, reaching the desktop size at ≥1024px so every
-   standard desktop viewport renders exactly the historical px value while
-   phones (360–430px) scale down gracefully. Body/label/caption steps stay
-   fixed rem (product UI legibility). */
-@utility text-display {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: clamp(2.5rem, 1.82rem + 3vw, 3.75rem); /* 40→60px */
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+/* Centring lives on the `translate` property so entrance keyframes can animate
+   `transform` (scale/offset) without having to restate -50% on every frame.
+   This also keeps the panel centred when animation is disabled outright. */
+.overlay-centered {
+  translate: -50% -50%;
 }
 
-@utility text-hero {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: clamp(2.125rem, 1.65rem + 2.1vw, 3rem); /* 34→48px */
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-@utility text-h1 {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: clamp(1.75rem, 1.48rem + 1.2vw, 2.25rem); /* 28→36px */
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+@keyframes withink-disclosure-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-@utility text-h2 {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: clamp(1.5rem, 1.3rem + 0.9vw, 1.875rem); /* 24→30px */
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.005em;
-}
-
-@utility text-h3 {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: clamp(1.25rem, 1.11rem + 0.6vw, 1.5rem); /* 20→24px */
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-@utility text-title {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 1.25rem; /* 20px */
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-@utility text-subtitle {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 1.125rem; /* 18px */
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--muted-foreground);
-}
-
-@utility text-body-large {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 1.125rem; /* 18px */
-  font-weight: 400;
-  line-height: 1.6;
-}
-
-@utility text-body {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 1rem; /* 16px */
-  font-weight: 400;
-  line-height: 1.625;
-}
-
-@utility text-body-small {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.875rem; /* 14px */
-  font-weight: 400;
-  line-height: 1.5;
-}
-
-@utility text-caption {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.75rem; /* 12px */
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
-
-@utility text-label {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.875rem; /* 14px */
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-@utility text-helper {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.75rem; /* 12px */
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--muted-foreground);
-}
-
-/* The running-head eyebrow: serif micro-caps ruled above titles and used as
-   the nav/label voice of the codex chrome (folio index, tab bar, sheet rows). */
-@utility text-running-head {
-  font-family: var(--font-serif), Georgia, Cambria, serif;
-  font-size: 0.6875rem; /* 11px */
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-/* The field hand (Caveat): margin notes and keepsake captions only — never
-   headings or body copy. */
-@utility text-hand {
-  font-family: var(--font-hand), Caveat, cursive;
-  font-size: 1.5rem; /* 24px */
-  font-weight: 400;
-  line-height: 1.2;
+@media (prefers-reduced-motion: no-preference) and (max-width: 63.98rem) {
+  .animate-disclosure {
+    animation: withink-disclosure-in 200ms ease-out both;
+  }
 }

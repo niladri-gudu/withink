@@ -2,18 +2,18 @@
 
 import * as React from "react";
 import { Button } from "@withink/ui/button";
-import { Card } from "@withink/ui/card";
-import { Archive, Download, Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { safeDecryptText } from "@/lib/crypto-client";
 import { useEncryption } from "@/providers/encryption-provider";
 import { getAllEntriesAction } from "@/features/journal/actions/entry-actions";
+
 import { recordExportBackup } from "../lib/backup-timestamp";
 
 /**
- * "Your data" section for the Settings page. Downloads a complete ZIP backup
- * of the user's journal. If client-side encryption is enabled, fetches the
+ * Export body for Settings → Your data. Downloads a complete ZIP backup of
+ * the user's journal. If client-side encryption is enabled, fetches the
  * encrypted data and builds the ZIP client-side after decrypting locally.
  */
 export function DataExportCard() {
@@ -127,44 +127,29 @@ export function DataExportCard() {
   };
 
   return (
-    <Card className="p-6 sm:p-8">
-      <div className="flex items-start gap-4">
-        <div className="border-border bg-secondary/60 text-muted-foreground mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
-          <Archive className="h-5 w-5" />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-h3">Your data</h2>
-          <p className="text-body-small text-muted-foreground">
-            Download a complete backup of your journal — plain text, formatted
-            entries, and a metadata file.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <p className="text-body-small text-muted-foreground">
-          Everything you&apos;ve written, packaged into a single ZIP you own
-          forever.
-        </p>
-        <Button
-          onClick={handleExport}
-          disabled={isExporting}
-          className="shrink-0 gap-2"
-        >
-          {isExporting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Preparing…
-            </>
-          ) : (
-            <>
-              <Download className="h-4 w-4" />
-              Download archive
-            </>
-          )}
-        </Button>
-      </div>
-    </Card>
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-caption max-w-[62ch]">
+        A single ZIP you own forever: plain text, formatted entries, and a
+        metadata file, organised by year and month.
+      </p>
+      <Button
+        onClick={handleExport}
+        disabled={isExporting}
+        className="shrink-0 gap-2"
+      >
+        {isExporting ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            Preparing…
+          </>
+        ) : (
+          <>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Download a copy
+          </>
+        )}
+      </Button>
+    </div>
   );
 }
 

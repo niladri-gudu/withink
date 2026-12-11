@@ -24,13 +24,23 @@ const SENSITIVE_KEYS = [
   "encryption",
   "content",
   "body",
-  // PII and lock secrets that were previously slipping through context
-  // objects (lock-service logs, auth flows).
+  // PII and auth secrets that were previously slipping through context
+  // objects (auth flows).
   "email",
   "mail",
-  "passcode",
-  "pin",
   "proof",
+  // Zero-knowledge material and journal fields. These should never reach a
+  // log context; redacting them here is the last line of defense for callers
+  // that pass a whole record through.
+  "ciphertext",
+  "verification",
+  "salt",
+  "recovery",
+  "passphrase",
+  "passcode",
+  "title",
+  "notes",
+  "plaintext",
 ];
 
 /**

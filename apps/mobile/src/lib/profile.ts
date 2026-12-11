@@ -3,8 +3,8 @@ import type { LocalProfile, ResolvedPlan } from "@withink/core";
 
 /**
  * Builds the device-local profile from a server bootstrap read. Mirrors the
- * web's `LocalProfile` record so lock/encryption/plan hints survive offline
- * and are shared by both clients.
+ * web's `LocalProfile` record so encryption/plan hints survive offline and
+ * are shared by both clients.
  */
 export function buildLocalProfile(input: {
   bootstrap: MobileBootstrap;
@@ -23,12 +23,6 @@ export function buildLocalProfile(input: {
       encryptionSalt: bootstrap.encryption.encryptionSalt,
       verificationCiphertext: bootstrap.encryption.verificationCiphertext,
       kdfIterations: bootstrap.encryption.kdfIterations,
-    },
-    lock: {
-      isLockEnabled: bootstrap.lock.isLockEnabled,
-      hasPasscode: bootstrap.lock.hasPasscode,
-      autoLockTimeout: bootstrap.lock.autoLockTimeout,
-      lockOnTabHide: existing?.lock.lockOnTabHide ?? false,
     },
     user: {
       id: bootstrap.user.id,

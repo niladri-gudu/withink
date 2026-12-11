@@ -6,13 +6,6 @@ import { getRequestSession } from "@/lib/request-cache";
 import { InsightsService } from "../services/insights-service";
 import { getInsightsAction } from "./insights-actions";
 
-// Mock LockService
-vi.mock("@/features/lock/services/lock-service", () => ({
-  LockService: {
-    isSessionUnlocked: vi.fn().mockResolvedValue(true),
-  },
-}));
-
 // Mock getRequestSession (never run the real cache()-wrapped implementation)
 vi.mock("@/lib/request-cache", () => ({
   getRequestSession: vi.fn(),

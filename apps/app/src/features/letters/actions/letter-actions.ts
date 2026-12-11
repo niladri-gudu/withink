@@ -1,6 +1,5 @@
 "use server";
 
-import { isUnlockedForRequest } from "@/lib/api-auth";
 import { isEncryptedOrEmpty } from "@/lib/ciphertext";
 import { getRequestSession } from "@/lib/request-cache";
 import { getViewerToday } from "@/lib/viewer-today";
@@ -35,10 +34,6 @@ export async function listLettersAction(): Promise<{
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
 
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
-
     const [letters, today] = await Promise.all([
       LettersService.listLetters(session.user.id),
       getViewerToday(),
@@ -61,10 +56,6 @@ export async function getLetterForComposeAction(letterId: string): Promise<{
   try {
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
-
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
 
     const validated = getLetterSchema.parse({ letterId });
     const today = await getViewerToday();
@@ -100,10 +91,6 @@ export async function upsertLetterAction(input: unknown): Promise<{
   try {
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
-
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
 
     const validated = saveLetterSchema.parse(input) as SaveLetterParsed;
     const isNew = !validated.letterId;
@@ -174,10 +161,6 @@ export async function sealLetterAction(letterId: string): Promise<{
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
 
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
-
     const validated = getLetterSchema.parse({ letterId });
 
     const limit_ = await rateLimit(`letters-write:${session.user.id}`, {
@@ -208,10 +191,6 @@ export async function deleteLetterAction(
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
 
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
-
     const validated = getLetterSchema.parse({ letterId });
 
     const limit_ = await rateLimit(`letters-write:${session.user.id}`, {
@@ -240,10 +219,6 @@ export async function revealLetterAction(letterId: string): Promise<{
   try {
     const session = await getRequestSession();
     if (!session) return { success: false, error: "Unauthorized" };
-
-    if (!(await isUnlockedForRequest(session.user.id))) {
-      return { success: false, error: "Locked" };
-    }
 
     const validated = getLetterSchema.parse({ letterId });
 

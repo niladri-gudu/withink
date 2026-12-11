@@ -5,6 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { computeCurrentStreak } from "@withink/core/date";
 
 import { useEncryption } from "@/providers/encryption-provider";
+import { journalSyncService } from "../services/journal-sync-service";
+
+import type { CacheReadResult } from "@/lib/diary-cache-db";
 
 import {
   diaryCacheService,
@@ -37,6 +40,13 @@ export interface LocalJournal {
   isWarming: boolean;
   /** True when the account is zero-knowledge and unlocked, so local is usable. */
   isLocal: boolean;
+  /**
+   * True when the local database could not be read. The timeline is empty in
+   * this state, but that must NEVER be rendered as "your diary is empty".
+   */
+  error: boolean;
+  /** Re-attempt the local read (used by the recovery state). */
+  retry: () => void;
 }
 
 const EMPTY_STATS: LocalStreakStats = {
@@ -62,11 +72,11 @@ export function useLocalJournal(localToday: string): LocalJournal {
   // True while the initial background pull is filling an empty cache.
   const [warming, setWarming] = React.useState(false);
 
-  const query = useQuery({
+  const query = useQuery<CacheReadResult<CachedMetadata[]>>({
     queryKey: ["local-journal", localToday, isLocal],
     queryFn: async () => {
-      if (!masterKey) return [];
-      return await diaryCacheService.getLocalCacheTimeline(masterKey);
+      if (!masterKey) return { ok: true, value: [] };
+      return await diaryCacheService.getLocalCacheTimelineWithStatus(masterKey);
     },
     enabled: isLocal,
     // The in-memory timeline cache makes this cheap; re-reading after a write
@@ -74,15 +84,21 @@ export function useLocalJournal(localToday: string): LocalJournal {
     staleTime: 0,
   });
 
-  // Warm-up / catch-up. `syncDiaryCache` is single-flight and fast-paths when
-  // the server sync list is unchanged, so this is a no-op on a warm device.
+  // Warm-up / catch-up. Reconciliation goes through `journalSyncService`
+  // (strict single-flight push → pull) rather than calling `syncDiaryCache`
+  // directly: the provider fires a full sync the moment the key lands, and a
+  // direct pull here would join that in-flight run, return early, and show a
+  // stale timeline while the real pull mutates it underneath. The service
+  // coalesces this request into (or queues it after) that run, so invalidation
+  // happens only once a pull has actually completed. It fast-paths when the
+  // server sync list is unchanged, so it is a no-op on a warm device.
   React.useEffect(() => {
     if (!isLocal || !masterKey) return;
     let cancelled = false;
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setWarming(true);
-    void diaryCacheService.syncDiaryCache(masterKey, localToday).finally(() => {
+    void journalSyncService.requestSync(masterKey).finally(() => {
       if (!cancelled) {
         void queryClient.invalidateQueries({ queryKey: ["local-journal"] });
         setWarming(false);
@@ -94,9 +110,13 @@ export function useLocalJournal(localToday: string): LocalJournal {
     };
   }, [isLocal, masterKey, localToday, queryClient]);
 
-  // Stable reference: `query.data ?? []` would create a new array each render
-  // and invalidate the derived useMemos below.
-  const timeline = React.useMemo(() => query.data ?? [], [query.data]);
+  // Stable reference: a fresh `[]` each render would invalidate the derived
+  // useMemos below.
+  const timeline = React.useMemo(
+    () => (query.data?.ok ? query.data.value : []),
+    [query.data],
+  );
+  const error = query.isError || (query.data ? !query.data.ok : false);
 
   const calendarEntries = React.useMemo<LocalCalendarEntry[]>(
     () =>
@@ -129,7 +149,11 @@ export function useLocalJournal(localToday: string): LocalJournal {
   // Only the empty-cache window counts as warming: a warm cache must never
   // flash a syncing state while the fast manifest check runs.
   const isWarming =
-    isLocal && warming && !query.isPending && timeline.length === 0;
+    isLocal &&
+    warming &&
+    !query.isPending &&
+    timeline.length === 0 &&
+    !error;
 
   return {
     timeline,
@@ -138,5 +162,7 @@ export function useLocalJournal(localToday: string): LocalJournal {
     isLoading: isLocal && query.isPending,
     isWarming,
     isLocal,
+    error,
+    retry: () => void query.refetch(),
   };
 }

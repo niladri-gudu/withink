@@ -1,28 +1,32 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 import { cn } from "@withink/utils";
 
 interface ReadingPageProps {
-  eyebrow: string;
+  /** The page title. Every reading page leads with exactly one H1. */
   title: string;
+  /** A short standfirst under the title, before the hairline. */
   intro?: React.ReactNode;
+  /** Instrument readout shown after the rule (date, section, version). */
+  meta: React.ReactNode;
   children: React.ReactNode;
   /** Extra container classes (e.g. a wider max-width for pricing). */
   className?: string;
-  /** Show the "← Back to withink." trail (default true). */
+  /** Show the "Back to withink." trail (default true). */
   backLink?: boolean;
 }
 
 /**
- * Shared Field Ledger reading layout for the docs pages: a running-head
- * eyebrow, serif headline, and a ledger-paper card with a hairline edge.
+ * The observatory reading layout: a section marker, the title, an instrument
+ * readout below a hairline, then a 66ch editorial column set in Literata.
  * Every reading page renders inside `<main id="content">` so the skip link and
  * the single H1 live here.
  */
 export function ReadingPage({
-  eyebrow,
   title,
   intro,
+  meta,
   children,
   className,
   backLink = true,
@@ -32,43 +36,47 @@ export function ReadingPage({
       id="content"
       tabIndex={-1}
       className={cn(
-        "relative flex flex-1 flex-col px-4 py-10 focus:outline-none md:py-16",
+        "relative flex flex-1 flex-col px-4 pt-12 pb-20 focus:outline-none sm:px-6 md:pt-20",
         className,
       )}
     >
       <div
         aria-hidden="true"
-        className="ledger-rules pointer-events-none absolute inset-0"
+        className="almanac-field pointer-events-none absolute inset-x-0 top-0 h-[28rem] opacity-70"
       />
-      <article className="relative mx-auto w-full max-w-2xl">
-        <header className="mb-8 space-y-3">
-          <p className="text-accent font-serif text-xs font-medium tracking-[0.22em] uppercase">
-            {eyebrow}
-          </p>
-          <h1 className="text-h1 text-foreground font-serif font-bold tracking-tight text-balance">
-            {title}
-          </h1>
+      <article className="relative mx-auto w-full max-w-3xl">
+        {backLink ? (
+          <Link
+            href="/"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-6 -ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-body-small transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+          >
+            <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            Back to withink.
+          </Link>
+        ) : null}
+
+        <header>
+          <h1 className="text-h1 text-foreground max-w-[20ch]">{title}</h1>
           {intro ? (
-            <div className="text-subtitle text-muted-foreground font-serif leading-relaxed text-pretty">
+            <div className="text-muted-foreground text-body-large mt-5 max-w-[62ch] text-pretty">
               {intro}
             </div>
           ) : null}
+          <p className="text-readout text-muted-foreground border-border mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-4">
+            <span aria-hidden="true" className="bg-accent h-px w-7" />
+            {meta}
+          </p>
         </header>
 
-        <div className="border-border bg-card text-body-small text-muted-foreground [&_h2]:text-foreground [&_h3]:text-foreground space-y-6 rounded-xl border px-6 py-8 font-serif leading-relaxed md:px-10 md:py-10 [&_h2]:!mt-0 [&_h2]:pt-2 [&_h2]:font-serif [&_h2]:text-xl [&_h2]:font-bold [&_h3]:font-serif [&_h3]:text-base [&_h3]:font-bold">
+        <div
+          className={cn(
+            "mt-10",
+            // Wide pages (pricing, contact) opt out of the 66ch measure.
+            className ? undefined : "reading-column",
+          )}
+        >
           {children}
         </div>
-
-        {backLink ? (
-          <div className="mt-8">
-            <Link
-              href="/"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 inline-flex min-h-11 items-center rounded px-2 font-serif text-sm transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              ← Back to withink.
-            </Link>
-          </div>
-        ) : null}
       </article>
     </main>
   );

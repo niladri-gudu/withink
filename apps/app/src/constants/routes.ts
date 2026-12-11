@@ -26,6 +26,7 @@ export const ROUTES = {
     LETTERS: "/letters",
     FLASHBACKS: "/flashbacks",
     INSIGHTS: "/insights",
+    MEMORY: "/memory",
     MEDIA: "/media",
     SETTINGS: "/settings",
     FEEDBACK: "/feedback",

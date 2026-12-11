@@ -2,17 +2,574 @@
 
 # Project State
 
-Last Updated: 2026-11-27
+Last Updated: 2026-12-11
 
 Current Phase: Local-First Refactor (Phase E — journal, dashboard, insights and flashbacks local)
 
-Current Milestone: Local insights + flashbacks + device data safety (2026-11-26)
+Current Milestone: Batch 6.6 — Final Verification Closure (2026-12-04)
 
-Project Status: 🟢 Release Ready
+Project Status: 🟡 Conditional GO — automated verification complete; physical-device pass BLOCKED; provider backup/DR configuration pending
 
 Active work:
-- Monetization v1.1 (local-first: free on-device, paid sync/backup) — see
-  `MONETIZATION_PLAN.md` §2.1.
+- **Security & data-integrity audit (2026-12-11)** — a full privacy/encryption/
+  isolation/sync/deletion audit is recorded in `SECURITY_AUDIT_REPORT.md`, with
+  the implemented architecture in `SECURITY_ARCHITECTURE.md`. Nine defects were
+  found and fixed with regression tests: legacy-migration overwrite on a
+  decryption failure (High), native sign-out dropping unsynced edits (High),
+  incomplete account deletion (notebooks + push material), sign-out not clearing
+  the encrypted memory index, stale-async cross-account sync (scope epoch),
+  error-report URL leakage, raw error-object logging, logger redaction gaps, and
+  native export cache residue. Verification against final code: app **656**,
+  core **105**, mobile **81**; typechecks, changed-file lint, and production
+  build green; targeted Playwright (sign-out, account switch, zero egress)
+  **4/4 passed**. Open release gates: native backup configuration +
+  physical-device pass; legacy accounts remain server-readable until migrated.
+  Verdict: **CONDITIONAL PASS**.
+- **Data architecture consolidation, D2–D5 (2026-12-11)** — the record-level
+  rules both clients must agree on now live once in `@withink/core`:
+  `document.ts` (canonical ProseMirror validation/normalisation) and
+  `local-journal.ts` (metadata row + shared version, timeline decrypt/validate/
+  sort, four-store date purge, server-field encryption). The web
+  `diary-cache-service` and native `diary-cache-core` consume them; the web
+  `editor-document.ts` is now a re-export. Two parity defects were fixed on
+  native: an empty `{}` document is canonicalised on save, and a corrupt/
+  undecryptable content field now fails ingestion (preserving the local copy)
+  instead of writing a blank document. The native Memory Instrument's reserved
+  `memory_index` row is excluded from the journal timeline. The linear search
+  fallback was assessed and **retained**: it ranks legacy server-searched
+  pages and is the zero-knowledge index-failure fallback. Platform
+  orchestration (IDB atomic write/conflicts vs. SQLite sequential writes)
+  remains deliberately separate. Tests: app **646**, core **105**, mobile
+  **76**; typechecks, lint (changed files), build green; full Playwright
+  **65 passed / 0 failed / 1 skipped** (a pre-existing seed race in
+  `recovery-metadata.spec.ts` was fixed test-only with
+  `writeEntryAndAwaitCloud`; assertions unchanged). Evidence:
+  `DATA_ARCHITECTURE_DESIGN.md`, `DATA_ARCHITECTURE_REFACTOR_REPORT.md`.
+  Still open: full editor reducer, native device pass, 25k p95.
+- **Memory Instrument experience, mobile parity, build profile (2026-12-11)** —
+  `/memory` now renders Threads, Evolution, Decisions and Resurfacing from the
+  shared engine; every row is dated verbatim evidence linking to its entry, and
+  resurfacing can be dismissed per account (90-day shared expiry). Desktop and
+  mobile-web journeys pass (39.4 s / 43.1 s). Mobile gains a native
+  `MemoryIndexStore` over the existing encrypted `LocalStore`, a per-unlock
+  instrument released on lock/sign-out, and a Memory screen + dock entry; the
+  adapter suite (10) covers wrong key, corruption, stale, rebuild, incremental
+  edit, deletion, account switch, lock-during-load, reopen and web/mobile
+  equivalence. A measured profile found `dateTerms` at 76% of index build;
+  pinned month tables replace `Intl` with token-identical output (120-date
+  test): 5k build 3,170 → **514 ms**, decrypt 280 ms, 25k build 2,474 ms. A
+  synthetic 3,000-entry soak passes (build 252 ms, search p95 1.93 ms).
+  Editor preferences were extracted to `use-editor-preferences` (shell
+  1,732/18 → 1,715/15). Tests: app **609**, core **91**, mobile **73**.
+  Evidence: `WITHINK_FINAL_TRANSFORMATION_LEDGER.md` / `_REPORT.md`. D2–D5 were
+  completed in the 2026-12-11 data-architecture session above. Still open:
+  full editor reducer, native device pass, 25k p95 (56.55 ms on the latest run).
+- **Register redesign, route-settle & entries rhythm (2026-12-05)** — supersedes
+  the 2026-12-04 rail. **Root cause found:** the ~18 `animate-in fade-in`
+  classes across pages and loading files were inert (no `tw-animate-css`, no
+  utility definition anywhere), so no route animated; and the entries seam
+  stacked the controls' `border-b`, the timeline's 1px progress hairline and
+  the empty state's `border-t` behind an ad-hoc `pt-2` + `space-y-6`.
+  **Sidebar:** rebuilt as *the register* — an editorial margin on the page's
+  own paper with one right hairline, 232px/64px, 01–07 contents numbering, a
+  gold hairline under the active label (gold tick and gold fill removed),
+  quiet Settings/Feedback footer, account popover on the shared `.surface-in`.
+  **Motion:** a real `RouteTransition` boundary (WAAPI 200ms fade + 6px rise
+  on `[data-slot=route-canvas]`, pre-paint, no server-child remount; reduced
+  motion reads the DOM and media query synchronously); inert classes removed;
+  the base-layer colour transition narrowed to interactive elements at
+  `--motion-fast`; tooltips share `.surface-in`. **Entries:** one hairline at
+  the controls seam, 32px to the month readout, a centred meridian node, and
+  empty states that no longer draw a second rule. Verified: typecheck, lint
+  (0 errors), Vitest **571/571**, production build, axe app + marketing
+  (0 serious/critical), a temporary visual journey with numeric opacity
+  sampling (normal settle 0→1, reduced motion all 1, back/forward animated;
+  1.4m) and a permanent `e2e/ux/route-transition.spec.ts` (52.9s).
+  Screenshots: `internal-docs/screenshots/ui-redesign/`. Reference:
+  `COMPLETE_UI_REDESIGN_REPORT.md`.
+- **UI consistency, motion & sidebar pass (2026-12-04)** — superseded by the
+  2026-12-05 entry above. Made the shell
+  cohesive without changing encryption, recovery, sync, auth, database,
+  entitlements, the editor, or the marketing site. **Sidebar:** the desktop
+  meridian rail is now a mounted instrument — 12px inset on every side,
+  236px expanded / 68px collapsed, `rounded-lg` + hairline border, group
+  readouts ("Sections" / "Library"), one gold active tick with a soft
+  `accent-soft` wash (no gold icon), Feedback moved to the ruled account
+  footer, and a 200ms width transition. The collapsed choice is a server-read
+  `withink_rail` cookie (`sidebar-preference.ts`), passed through
+  `(app)/layout` to both shell paths and the fallback skeleton, so the rail no
+  longer jumps after hydration; the legacy localStorage value is adopted once.
+  **Motion:** one token scale (`--motion-instant/fast/base/slow`,
+  `--ease-standard/exit`) plus JS presets in `lib/motion.ts`; overlay centring
+  moved to `translate`, reduced motion now disables overlays outright, and the
+  mood/lightbox springs were replaced (the lightbox now honours the in-app
+  switch). **Loading:** shell skeleton matches the inset rail, 2-column grid,
+  five dock slots and safe-area padding; settings skeleton is ruled with the
+  real copy; flashbacks uses the shared header; `PageLoadingHeader` now
+  delegates to `PageHeaderSkeleton`; the dashboard greeting uses `PageHeader`;
+  the insights local-error heading is no longer a second `h1`. Verified: app
+  typecheck, changed-file lint (0 errors), Vitest **571/571**, production
+  build, and a temporary Playwright visual journey **2/2** at 1440×900 and
+  390×844 (screenshots in `internal-docs/screenshots/ui-consistency/`).
+  **NOT RUN:** full Playwright suite, docs build, axe, physical devices; before
+  screenshots were not captured because the working tree already held the
+  uncommitted Meridian redesign. No commit/push/deploy. Reference:
+  `UI_CONSISTENCY_AND_SIDEBAR_REPORT.md`.
+- **Diary Lock removal (2026-12-04)** — removed the per-device PIN lock
+  completely from web, mobile, server, and shared packages per
+  `REMOVE_DIARY_LOCK_PLAN.md`. Deleted `features/lock/**`, `/api/unlock`,
+  `/api/settings/lock*`, `lib/unlock-token`, the lock screens/onboarding/
+  dialogs/`use-lock-timer`, the `withink-unlocked` cookie and
+  `X-Withink-Unlock` header gates, the mobile unlock token/auto-lock, PIN KDF
+  constants, and lock-only UI copy. **Zero-knowledge encryption and the Diary
+  Password gate are unchanged.** `LockSettings.unlockProofHash` moved to
+  `ClientEncryptionSettings.masterKeyProofHash`; Diary Password rotation,
+  recovery-key save, and recovery reset verify against it, and the one-time
+  email-code binding card now writes there. Migration script:
+  `apps/app/scripts/migrate-unlock-proof-to-encryption.mjs` (dry-run by
+  default, `--apply` to write; `locksettings` kept for one release as rollback
+  data). Verified: typecheck, lint 0 errors, Vitest 634/634 (app 571, mobile
+  63), app and docs production builds. Trade-off accepted explicitly: an
+  authenticated session can now call media/export without a key proof.
+- **Batch 6.6 — final verification closure (2026-12-04)** — closed the
+  Batch 6.5 coverage gaps without changing encryption, recovery, sync,
+  account scoping, entitlements, or the Meridian design. **Browser proof:**
+  search pagination beyond 24 results passes with 30 encrypted fixtures
+  (first page 24, Show more 30, no duplicates, ranking stable across pages,
+  oldest reachable, ZK query never left the device); a browser-level
+  IndexedDB fault suite (6/6) injects open/read/write/abort failures and
+  proves recovery over empty states, no destructive cleanup after failed
+  reads, and no false “synced” claim. **Defects found and fixed:** a rejected
+  `getDB()` open poisoned the connection cache (no recovery without reload);
+  the ZK timeline recovery row was unreachable because the skeleton branch
+  also matched the error state; the sync UI reported “synced” while the
+  encrypted queue was unreadable. **Accessibility:** axe-core 4.13.0 over the
+  marketing site, auth/setup/recovery, dashboard, editor, search, settings,
+  dialogs, and mobile dock/More/editor; serious/critical findings fixed
+  (CTA/placeholder/readout contrast, duplicate listbox/required-children,
+  invalid `role=status` on `<dd>`, unlabeled ZIP input). **Offline/copy:**
+  visited-page cold start, refresh, relaunch, and reconnect pass; a
+  never-visited date shows the honest offline card; overclaiming offline copy
+  was narrowed across seven files (legacy pages may need a connection). **Verified:**
+  Vitest **626/626** (84 files), app and docs typecheck, lint 0 errors
+  (7 pre-existing warnings), app production build (Next 16.4.6), docs build;
+  Playwright **21/21** relevant suite plus recovery **7/7** and mobile
+  **6/6** (one stale pre-6.5 storage-key assertion corrected). **BLOCKED:**
+  physical Android/iOS verification — no device attached, Windows host.
+  Reference: `BATCH_6_6_REPORT.md`.
+- **Batch 6.5 — Acceptance Audit Remediation (2026-12-04)** — closed the
+  December 4 acceptance findings without changing encryption, key derivation,
+  entitlement values, or the Meridian identity. **F-02 durability:** fixed a
+  real false-conflict race (a push that succeeds while a newer edit is queued
+  now advances the observed server revision via `advanceSyncIndexRev`) and
+  fixed the E2E's hydration race (the title input mounts empty; assert with a
+  wait). The pagehide-flush E2E now passes. **F-01 offline:** the service
+  worker caches rendered shells for zero-knowledge accounts only, keyed by the
+  account id announced by `ProfileSeeder` and purged on sign-out; cold start,
+  refresh, and relaunch reach the local unlock screen, which verifies the Diary
+  Password entirely on-device. Limit: a date whose page was never opened while
+  online still needs one connection (offline card says so). **F-03 search:**
+  `rankLocalTimeline` (title > body, phrase > tokens, date boost, recency tie),
+  match-centred snippets, palette "Show more", `q`/`mood`/`time` URL state for
+  legacy accounts (ZK queries stay client-only), and honest
+  incomplete-cache copy. **F-04:** typed `too_large` preflight against the
+  Server Action body cap; the encrypted queue item is preserved and the editor
+  export path is the recovery. **F-05:** appearance preferences are now stored
+  per account in localStorage (`<accountId>\0withink-*`), with one-time legacy
+  adoption; `reduceMotion` stays device-level; sign-out preserves the account
+  namespace. **F-08:** `MONETIZATION_PLAN.md` v1.2 and PRODUCT/ZK/MOBILE docs
+  reconciled with `packages/core/plans.ts` (1/3/∞ sessions, 14/90/∞ backfill,
+  1/3/10 notebooks, 100 MB/10 GB/50 GB, 0/3/∞ letters), explicitly best-effort
+  soft-kick, not a durable device registry. **F-09:** typed IndexedDB read
+  outcomes; a failed read can no longer render an empty diary, plan a prune, or
+  claim sync; recovery rows added to timeline, insights, and search.
+  **F-10:** sidebar secondary text and the More-sheet icons meet contrast, the
+  title has a focus ring, the lightbox locks scroll/restores focus (with a
+  fallback when the trigger is deleted)/honours reduced motion, and CSS
+  entrance animations are gated. Full evidence and the honest status table:
+  `BATCH_6_5_REPORT.md`.
+
+- **Product Roadmap Batch 6 — first-run experience (2026-12-04)** — made the
+  signup → encryption → first saved entry journey coherent without touching
+  key derivation, wrapping, sync revisions, tombstones, storage schemas, or
+  provider configuration. **Journey/state:** the one-time welcome flag is now
+  per account (`withink-welcome-seen:<email>`) with a one-time migration of the
+  legacy browser-wide flag, so a returning account is never treated as new and
+  a second account on a shared browser still gets the explanation. The PIN
+  hint is gated on *this device* lacking a PIN wrap (FTE-02) instead of the
+  account passcode, and “Maybe later” is session-scoped (FTE-06) rather than
+  permanent. Signup/verify/login copy now names the actual next step and the
+  sign-in-vs-Diary-Password distinction; the pending card shows “verify →
+  sign in → Diary Password → write”; login shows one credential error instead
+  of two competing alerts. **Diary Password:** a failed or throwing unlock
+  cookie mint after the server commit no longer reports “setup failed” (which
+  stranded the user on a form whose retry is rejected as already-encrypted);
+  it retries once, then warns honestly and enters the unlocked diary (FTE-10).
+  Added show/hide, an associated strength hint, `aria-invalid`/`aria-describedby`
+  mismatch alerts, a ref-backed duplicate-submit guard, heading focus, and
+  removed the fake “Step 2 of 2” on a single-page form. **Recovery key:** the
+  revealed key is a polite live region and takes focus; the download now names
+  the account, states it is plain text, and says a later replacement retires
+  it (FTE-11); code presentation is larger and wraps on group boundaries; Copy/
+  Download are 44px; the acknowledgement says “I have saved this recovery key”
+  and states Withink cannot verify it or recover it. A recovery reset now tells
+  the user the existing key still works and where to replace it (FTE-03 copy;
+  rotation flow deferred). **First entry:** the desktop at-rest dot now
+  receives the real `syncState` (it previously defaulted to “synced” while the
+  cloud copy was pending), and a failed page load produces an explicit “Not
+  saving · page didn’t load” status instead of an idle readout. **Mobile/a11y:**
+  Settings/ZK dialogs get a `100dvh` cap with scrolling, gate layouts get
+  safe-area padding, the unlock shake honours reduced motion, mode switches
+  move focus to the heading, and the unlock gate gains a keyboard-reachable
+  “Sign out and use a different account”. **Verified:** app Vitest
+  **606/606** (83 files, +11 focused), monorepo typecheck **10/10**, lint
+  **10/10** (0 errors, 7 pre-existing warnings), production build green;
+  Playwright desktop first-run **2/2** and Pixel 7 onboarding **1/1**, re-run
+  **3/3 on the final production build**; the full Chromium + mobile suite ran at
+  **47 passed / 1 skipped (DR opt-in)**, and the one failure (the account-switch
+  spec still asserting the old login wording) passed **2/2** after the
+  assertion was aligned. **Not verified:** a physical phone or tablet. A
+  browser-emulated Pixel 7 is not a device test. **Deferred:** a forced
+  “verify you saved the key” re-entry step (would add friction; copy is honest
+  instead), automatic post-reset key rotation UI, keyboard occlusion handling
+  on gate screens, and an editor autofocus/desktop-first-word affordance. No
+  encryption, KDF, sync, storage, provider, or native change; no
+  commit/push/deploy. Reference: `PRODUCT_ROADMAP.md` Batch 6 /
+  `PRODUCT_AUDIT.md` FTE-02/03/05/06/07/10/11/12 and USE-11.
+- **Product Roadmap Batch 5 — personalization integrity (2026-12-04)** — made
+  every appearance control truthful and effective without touching encryption,
+  key derivation, sync, storage, providers, or the native app. **SET-03/10/14:**
+  Appearance is the only interface-size control (0.875–1.125); the Settings
+  “Visual scale” slider, its 0.8–1.2 range, its `withink-ui-scale` writer and
+  “Detect this device” are gone; reset is one confirmed “Reset appearance
+  settings” dialog. **SET-05:** removed the editor’s `max-w-none`; `.tiptap`
+  applies and centres the writer’s measure, and the editor zone is a fixed
+  72rem cap because the old `ch` cap resolved against the UI font and could
+  clip the journal font’s column. **Pre-paint fix:** sliders persist unitless
+  numbers, so the pre-paint script now appends `rem`/`ch`; `--journal-size` and
+  `--reading-width` had been silently discarded after reload/navigation.
+  **SET-04/VIS-10:** dark mode is “Night”; “Midnight” is only a sky; the
+  account-menu row says “Appearance”. **Theme-color (B):** a mounted
+  `ThemeColorSync` maps every meta to the sky plus the explicit mode; System
+  mode keeps the OS-swapped pair; `color-scheme` follows `.dark`; the pre-paint
+  script applies metadata before paint. **VIS-05:** new contrast-clamped
+  `--accent-text` used for links, readouts, active labels and accent words;
+  `--accent` stays for fills and icons. **VIS-12/SET-13:** preview ink derives
+  from each swatch’s luminance, active marks gain a contrasting ring, and both
+  switches gained readable knobs. **VIS-06:** `MotionConfig` plus
+  `useAppReducedMotion` now honour the in-app switch at all six `motion/react`
+  call sites. **SET-06/SET-11:** Appearance lists what Plus/Pro withhold (with
+  tier chips); a PIN change preserves auto-lock/tab-hide and Settings refetches
+  lock policy. **G:** sign-out clears every appearance key and the legacy scale
+  key, so preferences do not leak between accounts. **Verified:** app Vitest
+  **595/595** (82 files, +8 focused), monorepo typecheck **10/10**, lint
+  **10/10** (0 errors, 7 pre-existing warnings), production build green;
+  Playwright desktop appearance **3/3** and Pixel 7 appearance **1/1**.
+  **Limits:** manifest/`offline.html` colours stay static; reading width is
+  font-relative; earlier suites were not re-run. No encryption, sync, provider
+  or native change; no commit/push/deploy. Reference:
+  `PRODUCT_ROADMAP.md` Batch 5 / `PRODUCT_AUDIT.md` SET-03/04/05/06/09/10/11/13/14,
+  VIS-05/06/10/12.
+- **Product Roadmap Batch 3 — discovery & information architecture (2026-12-03)** —
+  made search, export and Settings navigation findable without touching
+  encryption, key derivation, sync/revision/tombstone semantics, storage
+  schema, or provider configuration. **USE-01:** one global search surface
+  with a dated/titled/snippet result list, idle/loading/locked/no-results/error
+  states, ArrowUp/Down + Home/End + Enter navigation, combobox/listbox ARIA,
+  and Radix focus restoration. Desktop opens it from a new rail Search row with
+  a platform-correct `⌘K`/`Ctrl K` hint and from Cmd/Ctrl+K (the shortcut stands
+  down for typing/contenteditable, IME, auto-repeat and open modals). Phones
+  get a masthead search icon, More → Discover → Search, and the Entries search
+  rail moved above the folio/calendar with a stable `#entry-search` focus
+  target; the fullscreen editor reaches the same dialog from Page actions →
+  Search your diary. Zero-knowledge search reads the already-decrypted
+  in-memory timeline; legacy accounts reuse the existing server action.
+  **USE-02/03:** Settings now has nine stable section ids, a sticky chip index
+  on phones and a sticky side index on desktop, hash/hashchange handling that
+  opens a collapsed section then scrolls and focuses it, and a legacy
+  `#settings-plan` → `billing` alias. Every paywall’s Plan & billing link now
+  lands on `/settings#billing`, including the sync card. **USE-06/07:** the More
+  sheet is grouped Library / Discover / Account, marks the current section,
+  carries `aria-expanded`, and the redundant mobile masthead Write action is
+  removed (the lifted dock Write remains). Settings is visible in the collapsed
+  desktop rail with its tooltip. **USE-11/export:** Privacy & security links
+  plainly to “Download a copy”, the empty first-page state offers the same link,
+  the export button is labelled “Download a copy”, and the pre-setup welcome
+  names the Settings → Your data route in words (it cannot navigate away from
+  mandatory setup). The per-page sheet now groups Print / Copy entry / Export as
+  Markdown under “Take a copy”; no second export system and no PDF. **USE-13:**
+  flashbacks accept a validated `?date=` deep link (past days only), Previous
+  day navigates to another flashback, and the control is disabled with an
+  explanation when that day has no page; the old `Math.max(1, day-1)` month
+  boundary bug is gone. **USE-08:** Insights and Letters route skeletons now
+  mirror the loaded instrument layouts (ruled stat row / ruled letter list,
+  header action reserved) through a prerender-safe date-free header skeleton,
+  removing the card-wall flash and layout shift. **Verification:** app
+  578/578 vitest (80 files, 20 new), monorepo typecheck 10/10, lint 10/10
+  (0 errors; 7 pre-existing warnings), production build green, Playwright
+  discovery journey 3/3, full Chromium suite **38 passed / 0 failed /
+  1 skipped** (the skip is the opt-in DR drill) in 12.8m. Desktop default
+  viewport and a 390×844 phone viewport were exercised; no native
+  `apps/mobile` change was made. **Limits:** Cmd/Ctrl+K deliberately yields to
+  text fields/contenteditable (use the editor’s Page actions row there); legacy
+  search inherits the 30/min server limiter and the palette caps at 24 rows;
+  the palette query is not URL-persisted (USE-09 remains Batch 8); the
+  pre-setup welcome has wording, not an action, because the mandatory-setup
+  gate intercepts navigation; skeleton parity covers only the two scoped
+  routes. No encryption, sync, revision, tombstone, storage or provider
+  configuration changed; no commit/push/deploy. Reference:
+  `PRODUCT_ROADMAP.md` Batch 3 / `PRODUCT_AUDIT.md` USE-01/02/03/06/07/08/11/13.
+- **Product Roadmap Batch 2 — daily writing loop (2026-12-03)** —
+  made moving between days and re-reading pages effortless without touching
+  encryption, key derivation, sync/revision/tombstone semantics, or provider
+  configuration. **CORE-01:** previous/next arrows in the editor header
+  (44px phone / 36px desktop) plus `Alt+←/→`; the handler skips editable
+  targets (input/textarea/select/contenteditable), IME composition,
+  auto-repeat and open modals, and never prevents normal typing; neighbour
+  routes are prefetched on an idle tick. Next is disabled beyond today; prev
+  is disabled only for an empty day before the plan's window (existing pages
+  stay readable), with explanatory titles. The readout now says
+  `Today`/`Yesterday`; date maths uses `addDays`, so month, year and leap-day
+  boundaries roll over. Encrypted accounts read the window and existence from
+  the gate through `LocalDaysProvider`, so opening a page never starts a second
+  background sync. **CORE-06:** reading mode flips the SAME TipTap instance
+  non-editable (`setEditable`) — no second renderer — hides the formatting
+  dock, disables the mood selector and write chrome, and restores editing with
+  focus. A per-page sheet offers Print, Copy entry and Export Markdown,
+  serialized client-side from the live ProseMirror document (headings, lists,
+  tasks, quotes, code, rules, images, bold/italic/underline/strike/code/
+  highlight/link); clipboard has an `execCommand` fallback, empty pages
+  disable the actions with copy, and a scoped `@media print` stylesheet prints
+  only the page in near-black ink (dark-mode safe). **CORE-11/12/13/15/04:** a
+  registry-driven shortcut sheet on `Cmd/Ctrl+/` (platform-correct labels),
+  `Cmd/Ctrl+.` focus toggle, focus mode persisted in
+  `withink-focus-mode`, "Today's page" CTAs plus a one-page-per-day line,
+  mood clear with a polite live-region announcement, and a trash icon in place
+  of the timeline ellipsis. **Load robustness:** unmount flush and live-document
+  readers ignore destroyed TipTap instances; a late re-resolution can no
+  longer overwrite a title/mood the writer already typed; the loader shows
+  "Unsealing this page…" after 1.5s without layout shift. Verified: app
+  558/558 vitest (30 new focused tests), monorepo typecheck 10/10, lint 10/10
+  (0 errors), production build; Playwright `ux/day-navigation` (2),
+  `journal/read-and-actions` (2), `ux/timeline-navigation`,
+  `journal/empty-day`, `journal/first-entry`, `journal/sync-conflict` (2) —
+  all green in combined runs. Full Chromium suite: **34 passed / 1 failed /
+  1 skipped** (the skip is the opt-in DR drill). The one failure was
+  `journal/abrupt-close-durability` (CORE-05) under single-worker suite load;
+  re-run in isolation it passed **1/1**, so it is recorded as an environmental
+  flake, not a Batch 2 regression. Two robustness fixes came out of E2E:
+  unmount/live-read paths ignore destroyed TipTap instances, and a late
+  re-resolution can no longer overwrite a title/mood the writer already
+  entered. **Limits:** legacy (non-ZK) accounts cannot know neighbour
+  existence client-side, so an out-of-window empty day navigates to the
+  existing sealed screen rather than a disabled arrow; prefetch is
+  route-level, never a content fetch; a very large base64 image is preserved
+  verbatim in the Markdown export. No provider, credential, Atlas/R2 or
+  production config was touched; no commit/push/deploy. Reference:
+  `PRODUCT_ROADMAP.md` Batch 2 / `PRODUCT_AUDIT.md` CORE-01/04/06/10/11/12/
+  13/15.
+- **Product Roadmap Batch 1 — save reliability & conflict truth (2026-12-03)** —
+  made save/sync state honest and durable without touching the sync engine,
+  revision model, encryption, or account scoping. **CORE-02:** `saveEntryAction`
+  now classifies non-conflict failures (`invalid`/`locked`/`unauthorized`/
+  `transient` with `retryable`), `flushOfflineSyncQueue` returns terminal
+  `rejected` dates separately from transient `failed`, and
+  `JournalSyncService` holds them as a `blocked` state (in-memory; cleared by a
+  new edit or an explicit Retry/"Sync now") so the queue is never re-sent on
+  every tick and the UI never claims "Syncing" forever. The encrypted queue
+  item is kept. **CORE-14:** the save readout checks connectivity before the
+  pending branch — offline says "Saved on this device · will sync when online",
+  online says "… Waiting to sync". **CORE-07:** phone zen mode renders a quiet
+  resting dot (with live-region announcements) inside the writing zone.
+  **CORE-03:** conflicts show both versions' title, word count, last-edited
+  time, an in-place text preview, and "Open page"; every conflict is rendered
+  (not just the first), and the conflicted date shows an inline card on its
+  editor. Resolution semantics and the encrypted conflict copy are unchanged.
+  **CORE-05:** `useAutoSave` accepts a live-snapshot reader; pagehide/
+  visibilitychange/date-switch/unmount flush the newest mounted editor state
+  locally before any async push. **CORE-08:** `putLocalEntryAtomic` reads the
+  sync index inside the same read/write transaction and preserves its `rev`;
+  the queue no longer freezes a stale `baseRev` and the flush pushes the
+  atomically observed revision. Unmount no longer clears a new date's dirty
+  flag from a previous date's save. **CORE-09:** a shared fallback policy caps
+  inline base64 embeds (128 KiB encrypted / 256 KiB plaintext), reads the
+  compressed file, treats a non-OK PUT as failure, removes the placeholder and
+  surfaces "Image could not be uploaded" instead of retrying forever; no
+  plaintext upload path was added. Verified: app 528/528 tests (incl. new
+  save-indicator, atomic-IDB fake-indexeddb, conflict-preview, live-snapshot,
+  terminal/transient queue and image-cap regressions); monorepo typecheck
+  10/10; monorepo lint 10/10 (0 errors); production build; Chromium
+  abrupt-close (2/2, now asserts the live keystrokes survive), sync-conflict
+  (2/2), account-switch + offline-survival + network-faults (6/6). **Limits:**
+  the terminal-block map is session-scoped (a reload re-attempts once, then
+  re-blocks); no provider, credential, Atlas/R2, or production config was
+  touched; no commit/push/deploy. Added `fake-indexeddb@6.2.4` as an app dev
+  dependency for real-IDB atomicity/scoping tests. Reference:
+  `PRODUCT_ROADMAP.md` Batch 1 / `PRODUCT_AUDIT.md` CORE-02/03/05/07/08/09/14.
+- **Batch 0 — Trust alignment (2026-12-03)** — aligned public claims with
+  shipped behavior. **Analytics:** removed the hardcoded Google Analytics
+  (`gtag`) script and its CSP allowances from `apps/app`; `apps/docs` never
+  loaded it. **Recovery:** landing, FAQ (JSON-LD + body), privacy, terms, the
+  first-run welcome, and lock-screen help now say "We hold no recovery key —
+  you hold one", that the recovery key resets the Diary Password, and that
+  Withink cannot independently decrypt. **Backup/sync:** every surface states
+  that Free includes automatic encrypted cloud backup and paid plans add
+  encrypted sync across more devices. **Appearance:** Dusk is Pro; Plus opens
+  Aurora/Ember/Lunar; four Pro journal faces and two Pro interface faces are
+  named. **Markup:** About uses live sky names; the Terms skip-link target is
+  unique; Privacy has no literal `tabindex=`. Added a source-level
+  `trust-copy-consistency` test and pinned the catalog's Pro faces. Verified:
+  app 498/498 tests, typecheck 10/10, lint 10/10 (0 errors), docs + app
+  production builds, no GA in production chunks. **Gap:** no durable device
+  registry exists; Free's "one device" is a best-effort one-concurrent-session
+  soft-kick that fails open, so the copy says "one signed-in session" rather
+  than "registered device". A real device registry is a separate
+  implementation requirement. **Resolved (Batch 6.5, 2026-12-04):**
+  `MONETIZATION_PLAN.md` v1.2 now matches the shipped matrix and states the
+  soft-kick limit explicitly.
+- **Provider Infrastructure — Step 2, Phase A inventory (2026-12-03)** — mapped
+  every external resource the staging DR drill depends on (Atlas, R2 primary /
+  backup / deletion-log buckets, Better Stack, Vercel/Sentry) to the exact
+  environment variables and permissions in the code, and verified Atlas/R2
+  capabilities against official docs. **No provider configuration was
+  performed.** All provider items remain **BLOCKED/UNVERIFIED**; staging
+  isolation is **NOT ESTABLISHED** (staging shares production resources); **Step 3 is prohibited until dedicated staging exists**. **Decisions (2026-12-03):** stay on **M0** (accept private-preview daily/4, no PITR — documented limitation) and **create dedicated staging** resources. Key verified facts: R2
+  supports atomic conditional writes but has **no** S3 Object Lock or versioning
+  API (bucket locks are the immutability mechanism); Atlas PITR/continuous
+  backup requires **M10+**, but production is **M0 Free** (private-preview daily/4; Flex = daily/8).
+  Code audit flagged fail-open deletion logging, write-after entry events, the
+  silent `R2_BACKUP_*` / `DELETION_LOG_*` credential fallbacks, mirror overwrite
+  semantics, and a `dr:backfill-deletions` dry-run/documentation mismatch.
+  Deliverables: provider infrastructure inventory and configuration report.
+  Verdict: **CONDITIONAL PASS (Phase A only; interim)**. Production untouched; git working tree preserved.
+- **Engineering Blocker Closure — Step 1.1 (2026-12-03)** — closed the
+  code-level blockers from the engineering baseline. **Mobile lint
+  clean** (removed a dead module-scope lifecycle counter; no rule disabled or
+  suppressed). **Network-fault E2E invariant verified stable**: 9/9 in isolation
+  and full Chromium 31 pass / 1 opt-in skip, twice — the baseline failure did
+  **not** reproduce and no code defect was found (no fix claimed). **Dependency
+  advisories 20 → 5 (0 critical)**: upgraded the test toolchain to
+  `vitest@4.1.12` / `vite@7.3.8` / `@vitejs/plugin-react@5.2.0` across
+  `apps/app`, `apps/mobile`, and `packages/{api-client,contracts,core,editor}`
+  (clears critical `vitest`/`tinypool` + high `vite`); the runtime offenders
+  named in the baseline (Next 16.4.6, Mongoose 8.24.12, Better Auth 1.7.29,
+  Tiptap 3.35.1, Sharp 0.35.6) were already patched. Remaining: **1 HIGH
+  `zod@3.25.76`** (v3→v4 migration deferred per scope; mitigated + owned) and 4
+  dev/build-only moderates (`minimatch`×2, `glob`×2). Verified: frozen install,
+  lint 10/10, typecheck 10/10, app 485 / mobile 63 / backup 43 / package tests,
+  app + docs builds, Chromium suite, gitleaks clean. **Production
+  infrastructure untouched.** Verdict: **CONDITIONAL PASS**.
+- **Production Readiness Closure (2026-12-02)** — closed the implementable
+  Phase 4C gaps. **Durable append-only deletion log** in independent object
+  storage (`src/server/deletion-log.ts`; `dr:export-deletions`,
+  `dr:backfill-deletions`, `dr:checkpoint`; `dr:reconcile` now fails
+  closed/PARTIAL on unverified history; 22 tests incl. duplicate/out-of-order/
+  crash-backfill). **Separate-backup-bucket R2 mirror** with checksum
+  verification (`dr:r2-mirror`, 4 tests). **Better Stack heartbeat wrapper**
+  pinging only on real success (`dr:heartbeat`) + monitoring-redaction tests.
+  **E2E reliability resolved**: network-faults and sync-conflict pass (the
+  deleted-resurrection spec proven 2/2 in isolation; stabilized with an online
+  editor precondition). **Security High fixed**: the derived-key cache is keyed
+  on a one-way password tag, never the plaintext. CI gained a production-build
+  gate and a manual DR-drill workflow. Verified: app 482/482, typecheck, lint,
+  production build, CI-mode Chromium suite green (30 pass / 1 retried flake /
+  1 opt-in DR skip). **Atlas tier/PITR, R2 bucket/tokens, deletion-log bucket,
+  monitoring wiring and staging restore remain BLOCKED/NOT RUN** (no provider
+  access). Recommendation: **CONDITIONAL GO**. See
+  `internal-docs/runbooks/PRODUCTION_DEPLOYMENT_CHECKLIST.md` and
+  `internal-docs/runbooks/PRODUCTION_ROLLBACK_RUNBOOK.md`.
+- **Phase 4C — production backup, disaster recovery & operational readiness
+  (2026-12-02)** — repository-level backup/DR tooling plus the primary
+  acceptance drill, with zero-knowledge preserved. New
+  `apps/app/scripts/backup/`: `mongo-verify` (comprehensive dump/restore drill
+  — collection/index/schema/tombstone/ciphertext/linkage/no-plaintext/
+  no-overwrite), `r2-verify` (separate-backup-bucket overwrite+delete recovery
+  against a local S3 mock), `consistency-check` (DB↔object consistency on
+  keys/metadata only; journal references are unverifiable by design),
+  `reconcile-deletions` (apply an external deletion manifest to a restored DB,
+  dry-run default), and `status` (RPO/RTO evaluation with a strict field
+  whitelist). New real-Chromium drill
+  `e2e/dr/backup-restore-recovery.spec.ts` (skipped unless `DR_DRILL=1`):
+  real client-side encryption → sync → `mongodump` → drop DB → `mongorestore`
+  → fresh browser → Recovery-Key recovery → all entries decrypt → ciphertext
+  fingerprints unchanged → old password rejected. Verified locally: Mongo
+  drill 16/16, object drill 13/13, consistency CLI pass/fail, 18 new unit
+  tests, app 453/453, typecheck, lint, production build, DR drill PASS.
+  **Provider-console actions (Atlas tier/PITR, R2 versioning/lifecycle/backup
+  bucket) are BLOCKED and were not performed**; staging/production restore is
+  NOT RUN. Five runbooks added under `internal-docs/runbooks/`.
+- **Phase 4B.1 — reliability closure & compatibility (2026-12-02)** — added the
+  three missing real-Chromium journeys under the committed Playwright config:
+  legacy recovery-proof migration (5/5), account-switch queue durability (2/2),
+  and abrupt-close durability (2/2). The journeys found and fixed two real
+  defects: legacy adoption re-prefixed already-scoped rows
+  (`<id>\0<id>\0<date>`, making the encrypted document unreachable after a cold
+  boot), and a stale `withink-zk` hint kept rendering the previous account's
+  local shell after a switch because the layout never compared it to the
+  session. The Phase 4B migration was executed against a disposable local
+  `mongo:7` with a new drill (`scripts/verify-phase4b-migration.mjs`, 15/15:
+  dry-run → apply → dry-run → apply, malformed/duplicate/tombstone/index/guard
+  checks); the local-only guard now rejects suffix hosts and malformed revisions
+  normalize to 0. Native clients now capture, send and store `baseRev`, pull
+  `rev`, and surface typed `conflict`/`deleted` rejections while preserving the
+  encrypted queue; shared contract tests cover old and new payloads. The
+  test-only auth rate-limit bypass now requires `!IS_PROD`. Verified locally:
+  app 435, core 23, contracts 38, api-client 16, mobile 63; typecheck, lint,
+  production build; integrity 11/11; full committed Chromium suite 31/31.
+  **Staging migration: BLOCKED** (no authorized target). **Production: NOT
+  RUN.** **Remote CI: NOT RUN.**
+- **Phase 4B — data integrity, sync reliability & account recovery (2026-12-02)** —
+  closed the four Phase 4A follow-ups. Entries now carry a server-side `rev`;
+  every web push echoes `baseRev`, and stale pushes are rejected with a typed
+  `conflict`/`deleted` response (never silent last-write-wins). Both versions are
+  preserved in a `sync_conflicts` store and resolved through a Field-Ledger
+  styled banner. Deletion is a tombstone (`deletedAt`), propagated via the
+  manifest, retained 30 days, GC'd by `/api/cron/maintenance`; a stale push can
+  never resurrect it. IndexedDB journal stores are account-scoped
+  (`<accountId>\0<date>`, mirrored in `localStorage` so layout/page chunks
+  agree); account switches preserve the outgoing account's encrypted queue.
+  Autosave writes metadata+document+queue+index in one atomic IDB transaction.
+  Legacy unbound-proof accounts can bind the proof during a verified Recovery Key
+  reset (compare-and-set), so new-device recovery no longer dead-ends. Base32
+  recovery codes are scrubbed from Sentry/monitoring. Verified: app 435/435,
+  core 23/23, contracts 34/34; Mongo integrity drill 11/11; Chromium journeys
+  for two-device conflict, delete-resurrection, first-entry, sign-out
+  durability, password rotation, new-device recovery, recovery suite,
+  corrupted-entry, and network faults all pass. Added
+  `scripts/migrate-phase4b.mjs` (local-only, additive). Follow-ups closed in
+  Phase 4B.1; remaining: staging migration (**BLOCKED** — no authorized
+  target), production migration (**NOT RUN**), remote CI (**NOT RUN**), and
+  physical-device verification of the native `baseRev` path (**NOT RUN**).
+- **Phase 4A — disaster recovery & data durability (2026-12-02)** — the complete
+  new-device journey passes in real Chromium: account → client-side encryption →
+  three entries → Recovery Key → original `BrowserContext` destroyed → empty new
+  context → real sign-in → recovery key → new Diary Password → all entries decrypt
+  → reload → new password works, old rejected. Fixed a local-profile staleness race
+  in `resetWithRecovery` (now awaits the profile write and falls back to a
+  server-seeded boot), sign-out now flushes or refuses to drop the encrypted sync
+  queue, account deletion purges the local cache/queue, and Settings detects
+  credential accounts via `providerId`. Added an isolated backup/restore drill
+  (10/10 checks). Remaining:
+  legacy unbound-proof recovery dead-end, web `baseUpdatedAt` conflict guard,
+  account-switch queue durability, and production Atlas/R2 backup evidence.
+- **Phase 3 — E2E reliability, editor lifecycle & recovery UX (2026-12-02)** —
+  real Playwright harness (isolated local Mongo replica set, prod `next start`
+  on :3100); 5/6 encryption journeys pass in Chromium (first entry, rotation,
+  empty day, offline survival, corrupt-entry no-overwrite); canonical empty
+  ProseMirror document across all boundaries; bounded editor loading; word count
+  on open; confirmed corrupt-entry "Restore from cloud"; PIN-removal confirm
+  dialog; canonical mood vocabulary + timeline back-nav + empty states.
+  Remaining: intermittent diary-setup
+  settings-load stall (flakes account creation), PIN browser journey, M5/M10/M11.
+- **Zero-knowledge local-first Phases A–E complete (2026-12-01)** — recovery-key
+  settings card/one-time prompt/download + action hardening, device-cap lifecycle
+  and settings copy, IndexedDB-first Entries/Editor/Notebooks/Settings navigation
+  (client grace-period gate + deferred cold-device fetch), account-isolation
+  purge, `ZK_LOCAL_FIRST` rollback flag, and the Phase E test suite. See
+  `ZK_LOCAL_FIRST_PLAN.md` §9 for the verification log.
+- Monetization v1.2 (shipped matrix: encrypted backup on every tier; paid adds
+  backfill, media, notebooks, letters, sessions) — see `MONETIZATION_PLAN.md`
+  §2.1.
 - Phase E implementation plan — see `LOCAL_FIRST_PLAN.md`. Recommended first
   slice is E1 (static shell, no server read before first paint).
 - Shipped: shared `@withink/core` (types, pure logic, crypto/storage/sync
@@ -224,11 +781,9 @@ Always follow documentation in this order:
 
 3. ARCHITECTURE.md
 
-4. IMPLEMENTATION_PLAN.md
+4. PROJECT_STATE.md
 
-5. PROJECT_STATE.md
-
-6. old (Reference Only)
+5. old (Reference Only)
 
 If the existing project conflicts with documentation,
 
@@ -410,8 +965,6 @@ Never trust client input.
 
 - ARCHITECTURE.md
 
-- IMPLEMENTATION_PLAN.md
-
 ---
 
 ## Phase 1
@@ -544,13 +1097,207 @@ Final Polish
 
 # Current Blockers
 
-None.
+None in code. Operational/provider blockers for production launch:
 
-Note: MongoDB (`mongodb+srv://`) now connects. The earlier `querySrv ECONNREFUSED` was caused by a c-ares 1.34.6 regression in Node ≥ v24.13.0 (Windows DNS discovery returns no servers → falls back to `127.0.0.1`), not by WARP or app code — resolved by downgrading Node to v24.11.1 (c-ares 1.34.5).
+- **Atlas** — tier, Cloud Backup/PITR, snapshot retention, backup encryption and
+  role separation **BLOCKED** (no console access). Procedure: deployment
+  checklist §2.
+- **R2** — separate backup bucket, versioning/lifecycle, and three
+  least-privilege tokens **BLOCKED** (no console access). Procedure: checklist §3.
+- **Durable deletion-log bucket** — not provisioned; `DELETION_LOG_*` unset means
+  the log is disabled and recovery reports PARTIAL. Procedure: checklist §4.
+- **Monitoring wiring** — Better Stack heartbeats/alerts **BLOCKED**. Procedure:
+  checklist §6 / `MONITORING.md`.
+- **Staging provider-backed restore** — **NOT RUN** (no authorized staging env).
+- **Remote CI** — **NOT RUN** (no push); the local CI matrix is PASS.
+
+Note: MongoDB (`mongodb+srv://`) connects. Two independent Windows DNS hazards hit this repo: (1) the c-ares 1.34.6 regression in Node ≥ v24.13.0 (DNS discovery returns no servers → falls back to `127.0.0.1`), resolved by pinning Node 24.11.1; (2) Cloudflare WARP's local DNS proxy (`127.0.2.2`) refusing SRV queries with `ECONNREFUSED` while its engine starts/reconnects — resolved by `MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8`, applied in `apps/app/src/lib/db/dns.ts` before either Mongo client resolves (see DEVELOPMENT.md).
 
 ---
 
 # Recent Decisions
+
+2026-12-04 (Batch 5b — Dev Mongo DNS resilience)
+
+- **Symptom.** Dev boots intermittently failed with
+  `querySrv ECONNREFUSED _mongodb._tcp.cluster0…` plus Better Auth
+  “Failed to get session”. Better Auth does not retry index creation until
+  restart, so one DNS blip poisoned the whole process.
+- **Root cause.** Node was already pinned at 24.11.1, but on Windows c-ares
+  inherits Cloudflare WARP’s local proxies (`127.0.2.2`/`127.0.2.3`) from DNS
+  discovery. While WARP’s engine starts or reconnects those proxies refuse
+  queries, and the driver’s SRV lookup has no alternate resolver.
+- **Fix.** Optional `MONGODB_DNS_SERVERS` (comma-separated) calls
+  `dns.setServers()` in `apps/app/src/lib/db/dns.ts`, imported for effect by
+  both `lib/db.ts` (Better Auth) and `lib/db/mongoose.ts` (features). Only
+  `dns.resolve*` changes; `dns.lookup`/OS resolution is untouched. Set in
+  `.env.local`; leave unset in CI/production.
+- **Verified.** A temporary probe route with `MONGODB_DNS_SERVERS=192.0.2.1`
+  returned `querySrv ETIMEOUT` (~23s), proving the override reaches the
+  driver’s resolver; with `1.1.1.1,8.8.8.8` SRV resolves and the DB-backed
+  sign-in returns 401 with zero `querySrv`/index/session errors. Probe removed;
+  typecheck and lint clean.
+
+2026-12-04 (Batch 5 — Personalization integrity)
+
+- **One truth per control.** Appearance owns interface size; Settings no longer
+  writes `withink-ui-scale` or offers “Detect this device”. Reset is a single
+  confirmed dialog. Locked skies carry Plus/Pro chips and a plan summary names
+  the withheld skies, faces and accents.
+- **Reading width is real.** The editor dropped `max-w-none`; `.tiptap` owns the
+  measure and centres. The zone cap is 72rem because `ch` differs between the
+  UI and journal fonts. The pre-paint script now units stored slider values — a
+  reload previously discarded `--reading-width` and `--journal-size`.
+- **Theme metadata follows the writer.** `ThemeColorSync` keys every
+  `theme-color` meta to the sky and explicit mode (System keeps the OS pair),
+  sets `color-scheme`, and the pre-paint script applies metadata before paint.
+  “Night” replaces the ambiguous dark-mode label.
+- **Contrast.** `--accent-text` is colour-mixed toward the foreground for links
+  and small text; preview ink is luminance-derived; switch knobs are bordered.
+- **Motion.** `MotionConfig` plus `useAppReducedMotion` make the app switch stop
+  `motion/react` animation, not just CSS.
+- **Account isolation.** Sign-out clears every appearance key and the legacy
+  scale key; light/dark remains a device-level choice.
+- **Verified.** App Vitest **595/595**, monorepo typecheck **10/10**, lint
+  **10/10** (0 errors, 7 pre-existing warnings), production build green,
+  appearance Playwright **3/3** desktop + **1/1** Pixel 7. No encryption, sync,
+  provider or native change; no commit, push, or deployment.
+
+2026-12-03 (Batch 4 — Mobile writing foundations, browser/PWA)
+
+- **Scope.** Batch 4 delivered for the mobile web/PWA; Expo native parity was
+  explicitly not started. Six parallel read-only audits (keyboard/viewport,
+  dock/nav, typography, touch/a11y, appearance, mobile E2E) preceded
+  implementation; the main session was integration owner.
+- **Keyboard/viewport.** New `useEditorCaretGuard` (journal editor + letter
+  composer) uses `visualViewport` to scroll the caret above the dock and soft
+  keyboard; scroll-padding now targets the real `#main-content` scroller
+  (document-level padding was inert); the fixed 32vh pad became
+  `dock offset + 10rem + safe-area`. Pure geometry is unit-tested.
+- **Writing chrome.** Phone header no longer overflows: the save readout moved
+  to a labelled strip above the dock and focus mode moved into Page actions.
+  Back/page-actions are 44px; title and "Begin on this page" are ≥44px.
+  Toolbar targets are 44×44; redundant Link/Image/Checklist moved to the "+"
+  sheet on phones; dividers hide under `sm`; the row scrolls instead of
+  clipping at 320px. Zen shows a word beside the dot for non-synced states.
+- **Dock/actions.** Phone More and Settings sign-out use the shared confirm
+  dialog; the conflict banner is raised clear of the dock and Write action.
+  Entries filter chips and clear-search are 44px on phones.
+- **Appearance/PWA.** `manifest.json` `start_url` is `/` and its splash colors
+  use the shipped light token; `offline.html` colors match; Settings no longer
+  applies scale 1.0 before the stored value loads; ThemeToggle toggles from the
+  resolved theme and names its target. Reading-width-on-column, explicit-theme
+  `theme-color` metas and the interface-size duplication remain Batch 5.
+- **Save truth.** In `resolveSaveState`, connectivity now outranks a lagging sync
+  snapshot, so an offline save is never labelled synced; the offline terminal
+  state no longer offers a retry that cannot work. Sync engine, queues,
+  revisions, tombstones and conflict semantics are untouched.
+- **Verified.** App Vitest **587/587** (81 files, +9 focused); monorepo
+  typecheck **10/10**; lint **10/10** (0 errors, 7 pre-existing warnings); app
+  production build green. Mobile Playwright (Pixel 7 descriptor: isMobile +
+  hasTouch + mobile UA) **3/3**: chrome fit/44px/offline label, zen
+  enter-reveal-exit, sign-out confirmation. Desktop journeys: read-and-actions
+  **2/2**, day-navigation **2/2**, discovery **3/3**, offline-survival **1/1**
+  (now asserts `waitForCloudSynced`), sync-conflict **2/2**, first-entry +
+  abrupt-close **3/3**.
+- **Limits.** No physical device was available: caret/OS-keyboard behavior is
+  covered by emulation plus pure math, not a real iOS/Android keyboard pass.
+  Search/filter URL state, scroll restoration, history-aware Back, the
+  reading-width column, explicit-theme `theme-color` and letter-composer back
+  flush remain deferred (Batch 5/8). Full-width dock edge gestures are
+  unchanged.
+- **Preservation.** No encryption, key derivation, sync protocol/revision/
+  tombstone, provider or native-app change; pre-existing uncommitted work was
+  left intact; no commit, push, or deployment.
+
+2026-12-03 (Provider Infrastructure — Step 2, Phase A)
+
+- **Inventory before action.** Read the backup/restore, R2 mirror, deletion-log, heartbeat, env, and monitoring implementations before proposing any provider setting. No provider console/API was used; no bucket, cluster, token, monitor, env var, or deploy was created or changed.
+- **Capability truth, not assumptions.** Production is **M0 Free** (operator-reported), so backup is private-preview daily/last-4 with no PITR. Current Atlas docs: Free (M0) backups are a private preview (daily, last 4); Flex is daily (last 8) with no PITR; M10+ supports Cloud Backup and continuous/PITR (restore to timestamp/oplog). Current R2 docs: `PutObject` supports atomic `If-None-Match`; S3 Object Lock and the versioning API are **not** supported; **Bucket Locks** provide delete/overwrite retention. `RUNBOOK_B`'s R2 versioning-beta claim is unverified and must not be relied on.
+- **Deletion log config requirements.** The runtime uses `PutObject` with `IfNoneMatch:"*"` and needs only put permission; enforce with a dedicated bucket + PutObject-only token + a bucket lock on `v1/`. The runtime credential falls back to `R2_*` when `DELETION_LOG_*` is unset — production must set the dedicated set.
+- **Operational findings (no code change this phase).** Entry delete/restore log writes are write-after the tombstone; account deletion is write-ahead; all writes are best-effort/fail-open (entry gaps repairable by backfill, account gaps not). `dr:backfill-deletions` writes unless `--dry-run` is passed despite its header. `dr:checkpoint` uses an unconditional put. `dr:reconcile --with-objects` deletes media objects behind a string-based local-target check. `dr:r2-mirror` overwrites changed keys (no versioning history) and silently reuses primary credentials if `R2_BACKUP_*` is unset.
+- **Decisions (2026-12-03).** Stay on Atlas **M0** — accept private-preview daily backups (max 4) and **no PITR**, recorded as a limitation — and **create dedicated staging resources** (separate Atlas project/cluster, R2 buckets, credentials) before any provider-backed drill.
+- **Staging is not isolated.** Operator reports a staging environment exists but shares production resources; `IS_PROD` is the only DB-name/prefix switch. Step 3 must not start until isolation is evidenced. Next action: read-only Atlas inventory (tier, backup/PITR, roles, network) with secrets hidden.
+
+2026-12-02 (Engineering Baseline — Step 1 of production launch)
+
+- **Runtime reconciled.** `.nvmrc` `24.15.0` → **`24.11.1`** so local == CI == `engines` (`>=24.11.1 <25`). `24.15.0` sat in the c-ares-broken band that breaks `mongodb+srv://` on Windows (see `.npmrc`). pnpm pinned `10.27.0` via `packageManager` + new `engines.pnpm`.
+- **Env drift closed.** Removed dead `DODO_PRODUCT_PRO_LIFETIME` from `turbo.json` (no schema/code/example reference). Added the runtime `env.ts` vars (`VAPID_*`, `CRON_*`, `DELETION_LOG_*`, `ZK_LOCAL_FIRST`) to the turbo build env; documented `DELETION_LOG_*` (empty) in both `.env.*.example` files.
+- **Secret scanning added.** `.gitleaks.toml` (narrow, path-scoped) + blocking `secret-scan` CI job (gitleaks 8.30.1, history + working tree). Clean: 0 findings over 153 commits and the working tree; a synthetic canary is detected.
+- **Supply-chain visibility.** Advisory `dependency-audit` CI job uploads a `pnpm audit` report. Audit is **76 advisories** (11 critical / 26 high / 34 moderate / 5 low, advisory-level), all pre-existing; remediation is tracked in the baseline report, not bulk-upgraded.
+- **Verified locally:** frozen install, typecheck (10/10), app unit tests (482), backup tooling (43), app + docs production builds, targeted E2E — all PASS. **Lint:** app/docs/packages pass; `apps/mobile` fails on a pre-existing `react-hooks/immutability` error in the already-modified `ui.tsx` (out of scope for this pass). Full Chromium suite: result in the baseline report.
+
+2026-12-02 (Phase 4B — revisions, tombstones, account scoping, legacy recovery)
+
+- **Optimistic concurrency, not timestamps.** `entries.rev` is the write token;
+  clients echo `baseRev`. A conditional `findOneAndUpdate` is the race guard;
+  timestamps are only a legacy fallback. A push carrying `baseRev` for a missing
+  row is a deletion conflict, which also closes the post-tombstone-purge
+  resurrection hole.
+- **Tombstones over hard delete.** `deletedAt` marks deletion, content is
+  blanked, the manifest carries `deleted`, clients prune immediately (inside the
+  old grace window), and retention is 30 days via `/api/cron/maintenance`.
+- **Conflicts are explicit and preserved.** A rejected push leaves the local edit
+  encrypted in `sync_queue`, stores the server ciphertext snapshot in
+  `sync_conflicts`, and shows a resolution banner. Sign-out refuses while
+  conflicts remain.
+- **Account-scoped IndexedDB.** Keys are `<accountId>\0<date>`; the active scope
+  is also mirrored in `localStorage` because Next layout/page client bundles can
+  hold separate `diary-cache-db` instances. Adoption of legacy unprefixed rows is
+  guarded by `scopeInitialized` to prevent double-prefixing. Sign-out/deletion
+  clear only the current account.
+- **Atomic durable write.** Metadata, document, queue, and sync index commit in
+  one IndexedDB transaction, so an abrupt close cannot split them.
+- **Legacy recovery binds during verified reset.** After the recovery-code hash
+  verifies, a missing `unlockProofHash` is compare-and-set bound. No path
+  replaces an existing proof or skips the code check.
+- **Security:** base32 recovery codes are redacted in Sentry/monitoring;
+  recovery-key replacement is compare-and-set on the caller's current wrap.
+- Known gaps: dedicated Chromium specs for legacy migration, account switch, and
+  abrupt closure; mobile push does not yet send `baseRev`; migration script not
+  yet run on staging.
+
+2026-12-01 (ZK local-first Phases A–E — recovery UI, tiering, IndexedDB-first navigation)
+
+- **Recovery key is user-manageable.** Settings → Privacy & security → Diary
+  encryption now has a Recovery key row (create/replace) backed by the shared
+  `RecoveryKeyPanel`; legacy ZK accounts get a one-time post-unlock prompt, and
+  both setup flows plus the panel offer a downloadable `.txt` (code + account +
+  instructions, never the master key). `saveRecoveryKeyAction` now requires a
+  bound unlock proof and rate-limits bad proofs; `buildRecoveryKey` re-unwraps the
+  wrap before submit. `recoveryCreatedAt` is seeded to the client.
+- **Device caps have a lifecycle.** `SessionCapService.enforceForUser` runs after
+  Dodo plan changes (a downgrade no longer waits for each device's next sign-in);
+  `countActiveSessions` + `getActiveDeviceCountAction` feed the Sync & backup card
+  ("Backed up · 1 device" / "Synced · N of M"), and billing limits derive from
+  `ENTITLEMENTS`.
+- **Navigation paints from IndexedDB.** Entries, the editor, Notebooks and
+  Settings no longer await entitlements/notebooks (or, for the editor, the entry)
+  for encrypted accounts. `useLocalPlan` seeds/refreshes the cached plan;
+  `useLocalNotebooks` seeds from and writes back to the notebook store; the
+  grace-period firewall moved to `EncryptedEntryGate`; `editor-load` fetches on
+  demand on a cold device (`getEntryAction` → `ingestServerEntry`). Back/forward
+  reuses RSC payloads via `experimental.staleTimes`.
+- **Navigation never reads Redis for ZK accounts.** Each `(app)` page reads the
+  `withink-zk` hint cookie and skips the encryption-settings Redis lookup when
+  present (entries, editor, notebooks, settings, flashbacks, insights, and the
+  dashboard's streamed sections), so page
+  changes paint from IndexedDB without a cache round-trip. Server actions still
+  authorize every write.
+- **Isolation + rollout.** `seedLocalProfile` purges entries/documents/queue/
+  notebooks when a different `accountId` signs in on the same browser. The
+  `ZK_LOCAL_FIRST=0` env switch reverts every route to the server-read path
+  without touching the encrypted data model. Migration audit:
+  `pnpm --filter @withink/app audit:encryption`.
+- **Recovery hardening (review pass).** Reset validates before the limiter, uses
+  a separate fail-closed proof counter, requires the unlock proof, and
+  compare-and-sets on the verified `recoveryCodeHash`; hashes compare with
+  `timingSafeEqual`. Setup flows pass the shown code into `buildRecoveryKey`
+  (displayed = persisted). Lock gates are mutually exclusive; unlock/recovery
+  errors are discriminated; copy confirms only after the clipboard write
+  resolves.
+- Verified: workspace typecheck 10/10 packages, app tests 343/343, lint 0 errors
+  (3 pre-existing warnings).
 
 2026-11-26 (Mobile encrypted read path — bootstrap, KDF bridge, unlock, decrypt)
 
@@ -1311,7 +2058,6 @@ A new AI assistant should be able to read only:
 - PRD.md
 - DESIGN_SYSTEM.md
 - ARCHITECTURE.md
-- IMPLEMENTATION_PLAN.md
 
 and immediately understand:
 

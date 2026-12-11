@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { ROUTES } from "@/constants/routes";
 import { getRequestSession, getRequestViewerToday } from "@/lib/request-cache";
-import { addDays, formatDisplayDate } from "@/lib/utils/date";
+import { addDays } from "@/lib/utils/date";
 import { CloudRestorePrompt } from "@/features/journal/components/cloud-restore-prompt";
 import { DashboardGreeting } from "@/features/journal/components/dashboard-greeting";
 import {
@@ -38,21 +38,12 @@ export default async function DashboardPage() {
     : "Writer";
 
   return (
-    <div className="animate-in fade-in w-full space-y-8 duration-300">
+    <div className="w-full space-y-8">
+      {" "}
       {/* Greeting settles to the viewer's local hour on the client; the
           server paints a neutral "Hello," so hydration never mismatches. */}
-      <DashboardGreeting
-        firstName={firstName}
-        displayDate={formatDisplayDate(today, {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-        })}
-      />
-
+      <DashboardGreeting firstName={firstName} today={today} />
       <CloudRestorePrompt />
-
       {/* Above-the-fold hero (streamed) */}
       <Suspense fallback={<DashboardHeroSkeleton />}>
         <DashboardHero
@@ -61,12 +52,10 @@ export default async function DashboardPage() {
           yesterday={yesterday}
         />
       </Suspense>
-
       {/* A delivered-but-unopened letter gets its quiet arrival moment. */}
       <Suspense fallback={null}>
         <LetterArrival userId={session.user.id} />
       </Suspense>
-
       {/* Bottom sections */}
       <Suspense fallback={<DashboardLowerGridSkeleton />}>
         <DashboardLowerGrid userId={session.user.id} today={today} />

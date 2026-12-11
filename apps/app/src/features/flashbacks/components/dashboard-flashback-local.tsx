@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type { CachedEntryMetadata } from "@withink/core/timeline";
-import { Card } from "@withink/ui/card";
 import { Skeleton } from "@withink/ui/skeleton";
 
 import { useLocalJournal } from "@/features/journal/hooks/use-local-journal";
@@ -76,15 +75,17 @@ export function DashboardFlashbackLocal({
 
   if (local.isLoading || local.isWarming) {
     return (
-      <Card className="border-border border p-6">
-        <div className="space-y-4">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
-      </Card>
+      <div
+        className="border-border bg-card space-y-4 rounded-lg border p-[var(--surface-pad)]"
+        aria-busy="true"
+      >
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
     );
   }
 

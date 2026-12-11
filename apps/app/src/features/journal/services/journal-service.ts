@@ -1,6 +1,7 @@
 import "server-only";
 
 import { backfillWindowStart, isDateString } from "@/lib/utils/date";
+import { recordEntryDeletion, recordEntryRestore } from "@/server/deletion-log";
 import { BusinessRuleError, ValidationError } from "@/server/errors";
 
 import type { IEntry } from "../repositories/entry-model";
@@ -18,6 +19,8 @@ export interface DecryptedEntry {
   mood: number | null;
   /** Notebook the entry is filed under (null only pre-bootstrap). */
   notebookId: string | null;
+  /** Optimistic-concurrency revision the client echoes on its next save. */
+  rev?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +59,7 @@ export class JournalService {
       wordCount: entry.wordCount || 0,
       mood: entry.mood ?? null,
       notebookId: entry.notebookId ?? null,
+      rev: typeof entry.rev === "number" ? entry.rev : 0,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     };
@@ -110,6 +114,10 @@ export class JournalService {
        * payloads from any era cannot move an existing day's notebook.
        */
       notebookId?: string;
+      /** Server revision this edit is based on (optimistic concurrency). */
+      baseRev?: number;
+      /** Explicit restore of a tombstoned entry (see EntryRepository). */
+      restore?: boolean;
     },
   ): Promise<DecryptedEntry> {
     if (!isDateString(date) || !isDateString(userLocalToday)) {
@@ -182,7 +190,18 @@ export class JournalService {
       date,
       updatePayload,
       userLocalToday,
+      { baseRev: options?.baseRev, restore: options?.restore },
     );
+
+    if (options?.restore === true) {
+      // A restored entry must not be resurrected by a later disaster-recovery
+      // fold. Recorded after the durable write; best-effort by design.
+      await recordEntryRestore(
+        userId,
+        date,
+        new Date(entry.updatedAt).toISOString(),
+      );
+    }
 
     return this.decryptEntry(entry);
   }
@@ -278,9 +297,14 @@ export class JournalService {
     return entries.map((entry) => this.decryptEntry(entry));
   }
 
-  static async getEntrySyncList(
-    userId: string,
-  ): Promise<{ date: string; updatedAt: Date }[]> {
+  static async getEntrySyncList(userId: string): Promise<
+    {
+      date: string;
+      updatedAt: Date;
+      rev: number;
+      deletedAt: Date | null;
+    }[]
+  > {
     return await EntryRepository.getSyncList(userId);
   }
 
@@ -303,7 +327,15 @@ export class JournalService {
     if (!isDateString(date)) {
       throw new ValidationError("Invalid date string format.");
     }
-    return await EntryRepository.deleteEntry(userId, date);
+    // Use one timestamp for both the tombstone and the deletion-log event so a
+    // crash-then-backfill produces the same deterministic event id.
+    const deletedAt = new Date();
+    const deleted = await EntryRepository.deleteEntry(userId, date, deletedAt);
+    if (deleted) {
+      // Best-effort append to the independent, append-only deletion log. It
+      // never throws; a missing log surfaces as PARTIAL during recovery.
+      await recordEntryDeletion(userId, date, deletedAt.toISOString());
+    }
+    return deleted;
   }
-
 }

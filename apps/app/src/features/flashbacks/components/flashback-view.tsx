@@ -18,6 +18,8 @@ interface FlashbackViewProps {
   localToday: string;
   /** The server read failed before the page rendered. */
   initialError?: boolean;
+  /** Dates with a page, used to guard the Previous-day control. */
+  knownDates?: string[];
 }
 
 const LOAD_ERROR_COPY =
@@ -33,6 +35,7 @@ export function FlashbackView({
   initialLabel,
   localToday,
   initialError = false,
+  knownDates,
 }: FlashbackViewProps) {
   const [entry, setEntry] = useState<DecryptedEntry | null>(initialEntry);
   const [label, setLabel] = useState<string>(initialLabel);
@@ -116,6 +119,7 @@ export function FlashbackView({
       isRefreshing={isPending}
       error={error}
       onRetry={load}
+      knownDates={knownDates}
     />
   );
 }

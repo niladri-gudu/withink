@@ -15,8 +15,9 @@ function matches(provided: string | null, secret: string): boolean {
 /**
  * Vercel Cron entry point for reminders. Idempotent, so it may run every few
  * minutes: daily nudges and letter alerts are marked per local date before
- * sending. Auth is `Authorization: Bearer $CRON_SECRET` (Vercel's cron
- * convention); `?secret=` is accepted for manual/self-hosted schedulers.
+ * sending. Auth is `Authorization: Bearer $CRON_SECRET` only (Vercel's cron
+ * convention). Query-string secrets are never accepted: they leak into access
+ * logs, proxy logs, and browser history.
  */
 export async function GET(request: NextRequest) {
   // Explicit off-switch: reminders stay disabled in every environment until
@@ -35,8 +36,7 @@ export async function GET(request: NextRequest) {
   }
 
   const header = request.headers.get("authorization");
-  const bearer = header?.startsWith("Bearer ") ? header.slice(7) : null;
-  const provided = bearer ?? request.nextUrl.searchParams.get("secret");
+  const provided = header?.startsWith("Bearer ") ? header.slice(7) : null;
 
   if (!matches(provided, secret)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });

@@ -12,11 +12,20 @@ const globalWithRedis = global as typeof globalThis & {
   _redis?: Redis | null;
 };
 
+// Test-only: the Playwright harness sets this so E2E never talks to a real
+// Upstash instance (which would time out on every cache op). The app already
+// treats a null client as "no cache". Inert unless the flag is set, and never
+// honoured in production.
+const REDIS_DISABLED =
+  process.env.NEXT_TEST_DISABLE_REDIS === "1" &&
+  process.env.IS_PROD !== "true";
+
 if (!("_redis" in globalWithRedis)) {
   const url = env.UPSTASH_REDIS_REST_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN;
 
-  globalWithRedis._redis = url && token ? new Redis({ url, token }) : null;
+  globalWithRedis._redis =
+    !REDIS_DISABLED && url && token ? new Redis({ url, token }) : null;
 }
 
 export const redis = globalWithRedis._redis;

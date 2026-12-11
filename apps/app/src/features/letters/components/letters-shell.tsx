@@ -23,6 +23,7 @@ import { cn } from "@withink/utils";
 import {
   CalendarClock,
   Loader2,
+  Lock,
   Mail,
   MailOpen,
   Pencil,
@@ -30,13 +31,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useAppReducedMotion } from "@/features/settings/appearance/use-app-reduced-motion";
 import { toast } from "sonner";
 
 import { decryptText, isCiphertext } from "@/lib/crypto-client";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PageHeader } from "@/features/app-shell/components/page-header";
 import { UpgradeDialog } from "@/features/billing/components/upgrade-dialog";
 import type { ResolvedPlan } from "@/features/billing/config/plans";
 
@@ -61,40 +64,24 @@ interface LettersShellProps {
   notice?: "unavailable" | null;
 }
 
-/** Heuristic twins of the editor's cipher detection (`"iv:cipher"` payloads). */
 /**
- * Slip icons read at a glance: a closed envelope = not yet read, an open
- * one = read. The wax seal disc lives only in the reader's breaking moment.
+ * The letter mark: a closed envelope reads "waiting", an open one reads
+ * "opened". A small square glyph on the hairline — the reader dialog keeps
+ * the single wax-seal moment for itself.
  */
-function EnvelopeDisc({ open = false }: { open?: boolean }) {
-  return open ? (
-    <span className="border-accent/40 text-accent/70 flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed">
-      <MailOpen className="h-4 w-4" aria-hidden="true" />
-    </span>
-  ) : (
-    <span className="border-accent/40 bg-accent/10 text-accent flex size-9 shrink-0 items-center justify-center rounded-full border">
-      <Mail className="h-4 w-4" aria-hidden="true" />
-    </span>
-  );
-}
-
-/** The reflection sheet's gold edge, marking letters that demand attention. */
-function GoldEdge() {
+function EnvelopeMark({ open = false }: { open?: boolean }) {
+  const Icon = open ? MailOpen : Mail;
   return (
-    <div
+    <span
       aria-hidden="true"
-      className="from-accent/60 via-accent/25 absolute top-0 right-0 left-0 h-[2px] rounded-t-xl bg-gradient-to-r to-transparent"
-    />
-  );
-}
-
-/** Faint ledger ruling behind a letter slip — the open page, not a grid. */
-function SlipRules() {
-  return (
-    <div
-      aria-hidden="true"
-      className="ledger-rules pointer-events-none absolute inset-0 opacity-70"
-    />
+      className={
+        open
+          ? "border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md border"
+          : "border-accent/40 bg-accent-soft text-accent flex size-9 shrink-0 items-center justify-center rounded-md border"
+      }
+    >
+      <Icon className="h-4 w-4" />
+    </span>
   );
 }
 
@@ -241,129 +228,138 @@ export function LettersShell({
 
   return (
     <div className="w-full space-y-10">
-      <header>
-        <div className="border-border/70 flex items-baseline justify-between gap-4 border-b pb-3">
-          <span className="text-running-head text-muted-foreground/70">
-            Letters
-          </span>
-          <span className="text-caption text-muted-foreground/50 tabular-nums">
-            {activeCount} active of{" "}
-            {limit === Number.POSITIVE_INFINITY ? "∞" : limit}
-          </span>
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <p className="text-muted-foreground/70 font-hand text-lg leading-snug">
-              sealed with intention
-            </p>
-            <h1 className="text-foreground font-serif text-3xl leading-none font-bold tracking-tight sm:text-4xl">
-              Letters to{" "}
-              <span className="text-accent font-normal">future you.</span>
-            </h1>
-            <p className="text-body-small text-muted-foreground mt-1">
-              Write today what you want to read later. Each letter opens on the
-              day you choose — never before.
-            </p>
-          </div>
-          <Button onClick={handleNewClick} className="h-11 shrink-0">
-            <Plus className="h-4 w-4" /> New letter
+      <PageHeader
+        runningHead="Letters"
+        title="Letters to"
+        accent="future you."
+        description="Write today what you want to read later. Each letter opens on the day you choose — never before."
+        action={
+          <Button onClick={handleNewClick} className="h-11 gap-2 shrink-0">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New letter
           </Button>
-        </div>
-      </header>
+        }
+        today={today}
+      />
 
       {notice === "unavailable" && <UnavailableNotice />}
 
       {/* Arrived and unopened: seals intact, waiting to be broken. */}
       {arrivedUnread.length > 0 && (
-        <section aria-label="Letters that have arrived">
-          <div className="space-y-3">
-            {arrivedUnread.map((letter) => (
-              <LetterSlip
-                key={letter.id}
-                letter={letter}
-                title={titlesReady ? titleOf(letter) : ""}
-                titlePending={!titlesReady}
-                note={`a letter for you, from ${formatDisplayDate(
-                  letter.createdAt.slice(0, 10),
-                  { year: undefined },
-                )}`}
-                seal={<EnvelopeDisc />}
-                edge
-                onClick={() => openReader(letter)}
-              />
-            ))}
+        <section aria-label="Letters that have arrived" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-h3 text-foreground">Arrived</h2>
+            <p className="text-readout text-accent-text tabular-nums">
+              {arrivedUnread.length} unopened
+            </p>
           </div>
+          <div className="border-border border-t" />
+          <ul className="border-border divide-border divide-y border-b">
+            {arrivedUnread.map((letter) => (
+              <li key={letter.id}>
+                <LetterSlip
+                  letter={letter}
+                  title={titlesReady ? titleOf(letter) : ""}
+                  titlePending={!titlesReady}
+                  note={`from ${formatDisplayDate(letter.createdAt.slice(0, 10), {
+                    year: undefined,
+                  })} / opened ${formatDisplayDate(letter.unlockDate, {
+                    year: undefined,
+                  })}`}
+                  seal={<EnvelopeMark />}
+                  arrived
+                  onClick={() => openReader(letter)}
+                />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       {/* Sealed: still traveling toward their day. */}
-      <section aria-label="Sealed letters">
-        <h2 className="text-running-head text-muted-foreground/60 mb-3">
-          Sealed
-        </h2>
+      <section aria-label="Sealed letters" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-h3 text-foreground">Sealed</h2>
+          <p className="text-readout text-muted-foreground tabular-nums">
+            {activeCount} active of {limit === Number.POSITIVE_INFINITY ? "∞" : limit}
+          </p>
+        </div>
+        <div className="border-border border-t" />
         {active.length === 0 ? (
           <EmptyLetters onNew={handleNewClick} />
         ) : (
-          <div className="space-y-3">
+          <ul className="border-border divide-border divide-y border-b">
             {active.map((letter, index) => {
               const note = countdownFor(letter.unlockDate, today);
               // A sealed letter is invisible even to its author until its
               // day: the slip shows title + countdown, the body stays shut.
-              return letter.sealed ? (
-                <LetterSlip
-                  key={letter.id}
-                  letter={letter}
-                  folio={`${index + 1}`.padStart(2, "0")}
-                  title={titlesReady ? titleOf(letter) : ""}
-                  titlePending={!titlesReady}
-                  note={`${note.label} · resting`}
-                  seal={<EnvelopeDisc />}
-                  onDelete={() => setDeleteTarget(letter)}
-                />
-              ) : (
-                <LetterSlip
-                  key={letter.id}
-                  letter={letter}
-                  folio={`${index + 1}`.padStart(2, "0")}
-                  title={titlesReady ? titleOf(letter) : ""}
-                  titlePending={!titlesReady}
-                  note="still being written"
-                  icon={
-                    <Mail className="text-muted-foreground/60 h-4 w-4 shrink-0" />
-                  }
-                  onClick={() => openReader(letter)}
-                />
+              return (
+                <li key={letter.id}>
+                  {letter.sealed ? (
+                    <LetterSlip
+                      letter={letter}
+                      folio={`${index + 1}`.padStart(2, "0")}
+                      title={titlesReady ? titleOf(letter) : ""}
+                      titlePending={!titlesReady}
+                      note={`${note.label} / ${formatDisplayDate(letter.unlockDate, {
+                        year: "numeric",
+                      })}`}
+                      seal={<EnvelopeMark />}
+                      onDelete={() => setDeleteTarget(letter)}
+                    />
+                  ) : (
+                    <LetterSlip
+                      letter={letter}
+                      folio={`${index + 1}`.padStart(2, "0")}
+                      title={titlesReady ? titleOf(letter) : ""}
+                      titlePending={!titlesReady}
+                      note="still being written"
+                      seal={
+                        <span
+                          aria-hidden="true"
+                          className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </span>
+                      }
+                      onClick={() => openReader(letter)}
+                    />
+                  )}
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </section>
 
       {/* Delivered archive */}
       {arrived.filter((l) => l.readAt !== null).length > 0 && (
-        <section aria-label="Opened letters">
-          <h2 className="text-running-head text-muted-foreground/60 mb-3">
-            Opened
-          </h2>
-          <div className="space-y-3">
+        <section aria-label="Opened letters" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-h3 text-foreground">Opened</h2>
+            <p className="text-readout text-muted-foreground tabular-nums">
+              {arrived.filter((l) => l.readAt !== null).length} in the archive
+            </p>
+          </div>
+          <div className="border-border border-t" />
+          <ul className="border-border divide-border divide-y border-b">
             {arrived
               .filter((l) => l.readAt !== null)
               .map((letter) => (
-                <LetterSlip
-                  key={letter.id}
-                  letter={letter}
-                  title={titlesReady ? titleOf(letter) : ""}
-                  titlePending={!titlesReady}
-                  note={`opened — ${formatDisplayDate(letter.unlockDate, {
-                    year: undefined,
-                  })}`}
-                  seal={<EnvelopeDisc open />}
-                  muted
-                  onClick={() => openReader(letter)}
-                />
+                <li key={letter.id}>
+                  <LetterSlip
+                    letter={letter}
+                    title={titlesReady ? titleOf(letter) : ""}
+                    titlePending={!titlesReady}
+                    note={`opened / ${formatDisplayDate(letter.unlockDate, {
+                      year: undefined,
+                    })}`}
+                    seal={<EnvelopeMark open />}
+                    muted
+                    onClick={() => openReader(letter)}
+                  />
+                </li>
               ))}
-          </div>
+          </ul>
         </section>
       )}
 
@@ -413,8 +409,8 @@ export function LettersShell({
 }
 
 /**
- * The compose-bounce notice: a quiet Field Ledger line explaining why the
- * letter can't be edited, dismissible without touching the URL history.
+ * The compose-bounce notice: a quiet line explaining why the letter can't be
+ * edited, dismissible without touching the URL history.
  */
 function UnavailableNotice() {
   const [visible, setVisible] = useState(true);
@@ -423,22 +419,25 @@ function UnavailableNotice() {
   return (
     <div
       role="status"
-      className="border-border bg-card flex items-start gap-3 rounded-[0.75rem] border px-4 py-3"
+      className="border-border flex items-start gap-3 border-y py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-running-head text-muted-foreground/70">Field note</p>
-        <p className="text-foreground/85 font-serif text-sm leading-relaxed">
-          That letter can&apos;t be edited right now — it&apos;s already sealed
-          or has been delivered, and those pages stay as they were written.
+      <CalendarClock
+        aria-hidden="true"
+        className="text-accent mt-0.5 h-4 w-4 shrink-0"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-body-small text-foreground">
+          That letter can&apos;t be edited right now. It&apos;s already sealed
+          or delivered, and those pages stay as they were written.
         </p>
       </div>
       <IconButton
         variant="ghost"
         aria-label="Dismiss notice"
-        className="text-muted-foreground/60 hover:text-foreground -mt-1 -mr-1 shrink-0"
+        className="text-muted-foreground hover:text-foreground -my-2 shrink-0"
         onClick={() => setVisible(false)}
       >
-        <X className="h-4 w-4" />
+        <X className="h-4 w-4" aria-hidden="true" />
       </IconButton>
     </div>
   );
@@ -446,7 +445,7 @@ function UnavailableNotice() {
 
 function SlipMeta({ letter }: { letter: LetterMetaRecord }) {
   return (
-    <span className="text-caption text-muted-foreground/50 shrink-0 tabular-nums">
+    <span className="text-readout text-muted-foreground shrink-0 tabular-nums">
       {letter.wordCount > 0
         ? `${letter.wordCount} ${letter.wordCount === 1 ? "word" : "words"}`
         : "blank"}
@@ -455,9 +454,8 @@ function SlipMeta({ letter }: { letter: LetterMetaRecord }) {
 }
 
 /**
- * One letter as a codex slip: a ledger-ruled paper sheet carrying the seal,
- * the folio numeral, the title, and the hand note. Sealed slips are inert —
- * the body stays shut; arrived-unread slips carry the gold edge.
+ * One letter as a ruled row: mark, folio, title, readout. Sealed letters are
+ * inert rows — the body stays shut; arrived-unread rows carry the gold title.
  */
 function LetterSlip({
   letter,
@@ -465,9 +463,8 @@ function LetterSlip({
   titlePending,
   note,
   seal,
-  icon,
   folio,
-  edge = false,
+  arrived = false,
   muted = false,
   onClick,
   onDelete,
@@ -476,61 +473,55 @@ function LetterSlip({
   title: string;
   titlePending: boolean;
   note: string;
-  seal?: React.ReactNode;
-  icon?: React.ReactNode;
+  seal: React.ReactNode;
   folio?: string;
-  edge?: boolean;
+  arrived?: boolean;
   muted?: boolean;
   onClick?: () => void;
   onDelete?: () => void;
 }) {
   const body = (
     <>
-      {edge && <GoldEdge />}
-      {letter.sealed && <SlipRules />}
-      <div className="relative flex items-start gap-4">
-        {seal ?? icon}
-        {folio && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              "w-5 shrink-0 pt-0.5 text-right font-serif text-[11px] tracking-[0.1em] tabular-nums",
-              edge ? "text-accent" : "text-muted-foreground/50",
-            )}
-          >
-            {folio}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          {titlePending ? (
-            <div className="bg-muted/60 h-4 w-1/2 animate-pulse rounded-md" />
-          ) : (
-            <p
+      {seal}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2.5">
+          {folio && (
+            <span
+              aria-hidden="true"
               className={cn(
-                "text-foreground truncate font-serif text-lg font-semibold",
-                muted && "text-muted-foreground",
+                "text-readout shrink-0 tabular-nums",
+                arrived ? "text-accent-text" : "text-tick",
+              )}
+            >
+              {folio}
+            </span>
+          )}
+          {titlePending ? (
+            <span className="bg-muted block h-4 w-1/2 animate-pulse rounded-sm" />
+          ) : (
+            <span
+              className={cn(
+                "text-title block truncate",
+                arrived ? "text-accent-text" : "text-foreground",
+                muted && "font-normal text-muted-foreground",
               )}
             >
               {title || "An untitled letter"}
-            </p>
+            </span>
           )}
-          <p className="text-muted-foreground/70 font-hand mt-0.5 text-base leading-snug">
-            {note}
-          </p>
-        </div>
-        {onDelete ? (
-          <IconButton
-            variant="ghost"
-            aria-label={`Delete ${title || "untitled letter"}`}
-            className="text-muted-foreground/50 hover:text-destructive opacity-70 hover:opacity-100"
-            onClick={onDelete}
-          >
-            <Trash2 className="h-4 w-4" />
-          </IconButton>
-        ) : (
-          <SlipMeta letter={letter} />
-        )}
-      </div>
+        </span>
+        <span
+          className={cn(
+            "text-readout mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5",
+            arrived ? "text-accent-text/80" : "text-muted-foreground",
+          )}
+        >
+          {letter.sealed && (
+            <Lock aria-hidden="true" className="h-3 w-3 shrink-0" />
+          )}
+          <span>{letter.sealed ? "sealed · " : ""}{note}</span>
+        </span>
+      </span>
     </>
   );
 
@@ -540,46 +531,52 @@ function LetterSlip({
     return (
       <div
         aria-label={`${title || "An untitled letter"} — sealed until it opens`}
-        className={cn(
-          "bg-card border-border relative overflow-hidden rounded-[0.75rem] border p-5 select-none",
-          muted && "bg-card/60",
-        )}
+        className="flex items-center gap-4 py-4 select-none"
       >
         {body}
+        {onDelete && (
+          <IconButton
+            variant="ghost"
+            aria-label={`Delete ${title || "untitled letter"}`}
+            className="text-muted-foreground hover:text-destructive shrink-0"
+            onClick={onDelete}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </IconButton>
+        )}
       </div>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "group bg-card border-border focus-visible:ring-ring hover:border-accent/40 relative w-full cursor-pointer overflow-hidden rounded-[0.75rem] border p-5 text-left transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
-        muted && "bg-card/60",
-      )}
-    >
-      {body}
-    </button>
+    <div className="group flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-4 py-4 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+      >
+        {body}
+        <SlipMeta letter={letter} />
+      </button>
+    </div>
   );
 }
 
 function EmptyLetters({ onNew }: { onNew: () => void }) {
   return (
-    <div className="mx-auto max-w-md">
-      <div className="bg-card/50 border-border relative overflow-hidden rounded-[0.75rem] border">
-        <SlipRules />
-        <div className="relative flex flex-col items-center px-6 py-10 text-center">
-          <p className="text-muted-foreground/70 font-hand text-xl leading-snug">
-            no letters are on their way yet
-          </p>
-          <p className="text-body-small text-muted-foreground mt-2">
-            Write something your future self will thank you for.
-          </p>
-          <Button variant="outline" onClick={onNew} className="mt-5 h-11">
-            <Plus className="h-4 w-4" /> Write a letter
-          </Button>
-        </div>
+    <div className="border-border observation-field relative overflow-hidden border-b">
+      <div className="relative flex max-w-lg flex-col items-start gap-3 py-10">
+        <span className="text-readout text-tick">Nothing in transit</span>
+        <p className="text-h3 text-foreground">
+          No letters are on their way yet.
+        </p>
+        <p className="text-body-small text-muted-foreground">
+          Write something your future self will thank you for. It will rest
+          here, sealed, until the day you choose.
+        </p>
+        <Button onClick={onNew} className="mt-2 gap-2">
+          <Plus className="h-4 w-4" aria-hidden="true" /> Write a letter
+        </Button>
       </div>
     </div>
   );
@@ -611,7 +608,7 @@ function LetterReaderDialog({
   today: string;
 }) {
   const { masterKey } = useEncryption();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useAppReducedMotion();
   // The dialog remounts per letterId (keyed by the parent), so mount-time
   // initializers are the reset path — no setState-in-effect resets.
   const [state, setState] = useState<ReaderState | null>(null);
@@ -727,62 +724,60 @@ function LetterReaderDialog({
               }
             >
               <DialogHeader>
-                <p className="text-running-head text-muted-foreground/60">
-                  {isDelivered(state.unlockDate, today)
-                    ? "opened"
-                    : "still sealed"}{" "}
-                  · {formatDisplayDate(state.unlockDate, { year: "numeric" })}
-                  {note && !isDelivered(state.unlockDate, today)
-                    ? ` · ${note.label}`
-                    : ""}
+                <p className="text-readout text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {isDelivered(state.unlockDate, today) ? (
+                    <>
+                      <MailOpen aria-hidden="true" className="h-3 w-3 text-accent" />
+                      <span className="text-accent-text">Opened</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock aria-hidden="true" className="h-3 w-3" />
+                      <span>Still sealed</span>
+                    </>
+                  )}
+                  <span aria-hidden="true">/</span>
+                  <time dateTime={state.unlockDate}>
+                    {formatDisplayDate(state.unlockDate, { year: "numeric" })}
+                  </time>
+                  {note && !isDelivered(state.unlockDate, today) && (
+                    <>
+                      <span aria-hidden="true">/</span>
+                      <span>{note.label}</span>
+                    </>
+                  )}
                 </p>
-                <DialogTitle className="font-serif text-2xl leading-tight">
+                <DialogTitle className="text-h2 text-foreground mt-2">
                   {state.title || "An untitled letter"}
                 </DialogTitle>
-                <DialogDescription>
-                  <span className="text-muted-foreground/70 font-hand text-base">
-                    in your own hand, kept for this day
-                  </span>
-                </DialogDescription>
               </DialogHeader>
 
-              {/* The letter page: ruled ledger paper, serif prose, drop cap. */}
-              <div className="border-border/60 bg-card/60 relative mt-2 overflow-hidden rounded-lg border px-5 py-4 sm:px-6">
-                <SlipRules />
-                <div className="relative py-2">
+              <div className="relative">
+                <div className="border-border flex items-center gap-3 border-t pt-4">
+                  <span className="text-readout text-tick">
+                    {state.paragraphs.reduce(
+                      (sum, p) => sum + p.split(/\s+/).filter(Boolean).length,
+                      0,
+                    )}{" "}
+                    words
+                  </span>
+                  <span aria-hidden="true" className="bg-meridian h-px flex-1" />
+                </div>
+                <div className="mt-4 space-y-4">
                   {state.paragraphs.length === 0 ? (
-                    <p className="text-muted-foreground font-serif text-base italic">
-                      (This letter is still empty — the words never made it onto
-                      the page.)
+                    <p className="text-body text-muted-foreground italic">
+                      This letter is empty. The words never made it onto the
+                      page.
                     </p>
                   ) : (
-                    state.paragraphs.map((paragraph, index) => {
-                      if (index === 0 && paragraph.length > 1) {
-                        const [first, ...rest] = paragraph;
-                        return (
-                          <p
-                            key={index}
-                            className="text-foreground font-serif text-[1.05rem] leading-[1.85]"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="text-accent float-left mr-2 font-serif text-[3.25rem] leading-[0.8] font-bold"
-                            >
-                              {first}
-                            </span>
-                            {rest.join("")}
-                          </p>
-                        );
-                      }
-                      return (
-                        <p
-                          key={index}
-                          className="text-foreground font-serif text-[1.05rem] leading-[1.85]"
-                        >
-                          {paragraph}
-                        </p>
-                      );
-                    })
+                    state.paragraphs.map((paragraph, index) => (
+                      <p
+                        key={index}
+                        className="text-foreground font-serif text-[1.0625rem] leading-[1.8]"
+                      >
+                        {paragraph}
+                      </p>
+                    ))
                   )}
                 </div>
               </div>
@@ -800,7 +795,7 @@ function LetterReaderDialog({
                     </Button>
                   )}
                   {!isDelivered(state.unlockDate, today) && state.sealed && (
-                    <span className="text-caption text-muted-foreground/60 inline-flex items-center gap-1">
+                    <span className="text-readout text-muted-foreground inline-flex items-center gap-1.5">
                       <CalendarClock className="h-3.5 w-3.5" /> resting
                     </span>
                   )}
@@ -809,11 +804,11 @@ function LetterReaderDialog({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     aria-label="Delete letter"
                     onClick={() => onDelete(state.id)}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </Button>
                   <Button
                     size="sm"

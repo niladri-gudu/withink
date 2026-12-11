@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 
 import { encryptText, safeDecryptText } from "@/lib/crypto-client";
+import { motionEnter } from "@/lib/motion";
 import { getLocalDateString } from "@/lib/utils/date";
 import { countWords } from "@/lib/utils/text";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
@@ -30,6 +31,7 @@ import {
   saveEntryAction,
 } from "@/features/journal/actions/entry-actions";
 import type { DecryptedEntry } from "@/features/journal/services/journal-service";
+import { useAppReducedMotion } from "@/features/settings/appearance/use-app-reduced-motion";
 
 import {
   deleteMediaFileAction,
@@ -67,7 +69,19 @@ export function MediaLightbox({
   onDeleted,
 }: MediaLightboxProps) {
   const file = index !== null ? files[index] : null;
-  const lightboxRef = useFocusTrap(index !== null);
+  // If the deletion of the open item also removed its thumbnail, the original
+  // trigger is gone by the time the trap closes. Fall back to the first
+  // remaining thumbnail so keyboard focus never lands on <body>.
+  const restoreFallback = React.useCallback(
+    () =>
+      document.querySelector<HTMLElement>(
+        "[data-media-gallery] [data-media-thumbnail]",
+      ),
+    [],
+  );
+  const lightboxRef = useFocusTrap(index !== null, restoreFallback);
+  // Honour BOTH the OS preference and the in-app Reduced motion switch.
+  const reduceMotion = useAppReducedMotion();
 
   const [deleting, setDeleting] = React.useState<string | null>(null);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
@@ -89,6 +103,18 @@ export function MediaLightbox({
   // never re-download or re-decrypt the whole journal every time the lightbox
   // opens. Only refetch when the cache is absent or stale.
   const isOpen = index !== null;
+
+  // Lock background scrolling while the modal is open. Focus trapping alone
+  // does not stop wheel/touch scrolling behind the overlay.
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -373,7 +399,7 @@ export function MediaLightbox({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex touch-none items-center justify-center overscroll-contain bg-black/85 backdrop-blur-sm"
           >
             {/* Close backdrop click */}
             <div
@@ -386,23 +412,31 @@ export function MediaLightbox({
               role="dialog"
               aria-modal="true"
               aria-label={`Image preview: ${filename} (${(index ?? 0) + 1} of ${files.length})`}
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ type: "spring", stiffness: 350, damping: 26 }}
+              initial={
+                reduceMotion ? false : { opacity: 0, scale: 0.95, y: 15 }
+              }
+              animate={
+                reduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }
+              }
+              exit={
+                reduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.95, y: 10 }
+              }
+              transition={reduceMotion ? { duration: 0 } : motionEnter}
               className="bg-card border-border relative z-10 mx-4 flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border shadow-2xl"
             >
               {/* Close Button */}
               <IconButton
                 onClick={onClose}
                 aria-label="Close preview"
-                className="bg-background/60 hover:bg-background text-foreground border-border/20 absolute top-4 right-4 z-50 rounded-full border shadow-sm backdrop-blur-sm"
+                className="bg-background/60 hover:bg-background text-foreground border-border/20 absolute right-4 top-4 z-50 rounded-full border shadow-sm backdrop-blur-sm"
               >
                 <X size={16} />
               </IconButton>
 
               {/* Counter — position is always visible while paging */}
-              <span className="bg-background/60 text-foreground border-border/20 absolute top-4 left-4 z-50 rounded-full border px-3 py-1 font-serif text-[11px] font-semibold tracking-[0.14em] uppercase shadow-sm backdrop-blur-sm select-none">
+              <span className="bg-background/60 text-foreground border-border/20 absolute left-4 top-4 z-50 select-none rounded-full border px-3 py-1 font-serif text-[11px] font-semibold uppercase tracking-[0.14em] shadow-sm backdrop-blur-sm">
                 {(index ?? 0) + 1} / {files.length}
               </span>
 
@@ -422,7 +456,7 @@ export function MediaLightbox({
                   priority
                   sizes="100vw"
                   draggable={false}
-                  className="object-contain p-2 select-none"
+                  className="select-none object-contain p-2"
                 />
 
                 {/* Prev Button (pointer devices; touch swipes) */}
@@ -432,7 +466,7 @@ export function MediaLightbox({
                       e.stopPropagation();
                       onPrev();
                     }}
-                    className="bg-background/50 hover:bg-background/80 text-foreground border-border/20 focus-visible:ring-ring absolute top-1/2 left-4 hidden -translate-y-1/2 cursor-pointer rounded-full border p-2.5 shadow-md transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:block"
+                    className="bg-background/50 hover:bg-background/80 text-foreground border-border/20 focus-visible:ring-ring absolute left-4 top-1/2 hidden -translate-y-1/2 cursor-pointer rounded-full border p-2.5 shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:block"
                     aria-label="Previous image"
                   >
                     <ArrowLeft size={16} />
@@ -446,7 +480,7 @@ export function MediaLightbox({
                       e.stopPropagation();
                       onNext();
                     }}
-                    className="bg-background/50 hover:bg-background/80 text-foreground border-border/20 focus-visible:ring-ring absolute top-1/2 right-4 hidden -translate-y-1/2 cursor-pointer rounded-full border p-2.5 shadow-md transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:block"
+                    className="bg-background/50 hover:bg-background/80 text-foreground border-border/20 focus-visible:ring-ring absolute right-4 top-1/2 hidden -translate-y-1/2 cursor-pointer rounded-full border p-2.5 shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:block"
                     aria-label="Next image"
                   >
                     <ArrowRight size={16} />
@@ -455,7 +489,7 @@ export function MediaLightbox({
               </motion.div>
 
               {/* Info details footer */}
-              <div className="bg-card border-border flex flex-col gap-4 border-t p-5 select-none md:flex-row md:items-center md:p-6">
+              <div className="bg-card border-border flex select-none flex-col gap-4 border-t p-5 md:flex-row md:items-center md:p-6">
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-muted-foreground max-w-sm truncate font-serif text-xs sm:max-w-md">
                     {filename}
@@ -508,7 +542,7 @@ export function MediaLightbox({
                     variant="outline"
                     size="sm"
                     onClick={handleCopyLink}
-                    className="border-border/60 hover:bg-secondary focus-visible:ring-ring h-11 gap-1.5 rounded-xl px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:h-9"
+                    className="border-border/60 hover:bg-secondary focus-visible:ring-ring h-11 gap-1.5 rounded-xl px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:h-9"
                   >
                     {copiedKey === file.url ? (
                       <>
@@ -528,7 +562,7 @@ export function MediaLightbox({
                     size="sm"
                     onClick={() => setShowDeleteConfirm(true)}
                     disabled={deleting !== null}
-                    className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring h-11 w-11 rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:h-9 sm:w-9"
+                    className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring h-11 w-11 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:h-9 sm:w-9"
                     title="Delete memory"
                     aria-label="Delete memory"
                   >

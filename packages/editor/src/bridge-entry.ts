@@ -10,7 +10,12 @@ import {
   serializeEditor,
 } from "./editor-core";
 import { deriveFormatState } from "./format-state";
-import type { EditorCommand, EditorSnapshot, EditorTheme } from "./types";
+import type {
+  EditorCommand,
+  EditorFormatState,
+  EditorSnapshot,
+  EditorTheme,
+} from "./types";
 
 /**
  * The WebView-side editor host.
@@ -28,6 +33,9 @@ interface BridgeWindow extends Window {
 
 const SNAPSHOT_DEBOUNCE_MS = 400;
 const STATE_DEBOUNCE_MS = 100;
+
+/** Custom event `createEditorInstance` dispatches for bridge-style hosts. */
+const EDITOR_EVENT = "withink:editor";
 
 const bridgeWindow = window as BridgeWindow;
 
@@ -105,11 +113,25 @@ function scheduleState(): void {
   }, STATE_DEBOUNCE_MS);
 }
 
+/**
+ * A quiet selection tint for colours CSS Color 4 understands (#rgb, #rrggbb,
+ * oklch(), rgb()…). Anything else keeps the stylesheet's default.
+ */
+function selectionTint(accent: string): string {
+  const value = accent.trim();
+  const colorApi = (bridgeWindow as Window & { CSS?: { supports?: (p: string, v: string) => boolean } }).CSS;
+  if (!value || (colorApi?.supports && !colorApi.supports("color", value))) {
+    return "";
+  }
+  return `color-mix(in oklch, ${value} 25%, transparent)`;
+}
+
 function applyTheme(theme: EditorTheme): void {
   const root = document.documentElement;
   root.style.setProperty("--wi-text", theme.text);
   root.style.setProperty("--wi-muted", theme.muted);
   root.style.setProperty("--wi-accent", theme.accent);
+  root.style.setProperty("--wi-selection", selectionTint(theme.accent));
   root.style.setProperty("--wi-border", theme.border);
   root.style.setProperty("--wi-code", theme.codeBackground);
   document.body.style.background = theme.background;
@@ -246,6 +268,13 @@ function handleMessage(message: HostToEditorMessage): void {
 function boot(): void {
   const element = document.getElementById("editor");
   if (!element) return;
+  // The shared constructor dispatches the initial state group straight from
+  // its own onCreate (see INITIAL_EDITOR_STATE); custom events bubble to the
+  // element, TipTap's "create" event does not.
+  element.addEventListener(EDITOR_EVENT, (event) => {
+    const detail = (event as CustomEvent<EditorFormatState>).detail;
+    if (detail?.kind === "state") post({ type: "state", state: detail.state });
+  });
   editor = createEditorInstance({
     element,
     content: "",

@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+
 import {
   getRequestEncryptionSettings,
   getRequestViewerToday,
@@ -14,9 +16,12 @@ import { LetterArrivalCard } from "./letter-arrival-card";
 export async function LetterArrival({ userId }: { userId: string }) {
   const today = await getRequestViewerToday();
 
+  // The on-device `withink-zk` hint skips the Redis settings read for a known
+  // ZK browser; the letter query itself is unchanged.
+  const zkHint = !!(await cookies()).get("withink-zk")?.value;
   const [letters, encryptionSettings] = await Promise.all([
     LettersService.listArrivedUnread(userId, today),
-    getRequestEncryptionSettings(userId),
+    zkHint ? Promise.resolve(null) : getRequestEncryptionSettings(userId),
   ]);
 
   if (letters.length === 0) return null;
@@ -24,7 +29,7 @@ export async function LetterArrival({ userId }: { userId: string }) {
   return (
     <LetterArrivalCard
       letters={letters}
-      accountEncrypted={!!encryptionSettings?.isClientEncrypted}
+      accountEncrypted={zkHint || !!encryptionSettings?.isClientEncrypted}
     />
   );
 }

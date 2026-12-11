@@ -76,6 +76,147 @@ export function createSnippet(text: string, maxLength = 240): string {
     : cleaned;
 }
 
+/** A ranked search hit, with enough context to show the match in the palette. */
+export interface RankedEntryMatch {
+  entry: CachedEntryMetadata;
+  score: number;
+  matchedIn: "title" | "body" | "date";
+  /** First match offset in `contentText` (0 when the match is title/date only). */
+  anchorIndex: number;
+}
+
+const TITLE_PHRASE = 100;
+const TITLE_TOKENS = 60;
+const BODY_PHRASE = 30;
+const BODY_TOKENS = 15;
+const ALL_TOKENS = 10;
+const DATE_TERM = 40;
+
+function lowercaseDateForms(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  if (year === undefined || month === undefined || day === undefined) return "";
+  const dateObj = new Date(year, month - 1, day);
+  return [
+    dateObj.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+    dateObj.toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    }),
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
+/**
+ * Relevance-ranks local entries for search. Matching keeps the existing
+ * contract (the full phrase, or all query tokens, must appear in the title,
+ * body, or date) while ordering results by where and how strongly they match:
+ *
+ *   1. Title matches outrank body matches.
+ *   2. Exact phrase matches outrank loose multi-token matches.
+ *   3. Date-term matches get a strong boost.
+ *   4. Newer entries win ties.
+ *
+ * Pure and client-only: zero-knowledge entries never leave the device.
+ */
+export function rankLocalTimeline(
+  cached: CachedEntryMetadata[],
+  query: string,
+): RankedEntryMatch[] {
+  const phrase = query.trim().toLowerCase();
+  if (!phrase) return [];
+  const tokens = phrase.split(/\s+/).filter(Boolean).slice(0, 8);
+
+  const ranked: RankedEntryMatch[] = [];
+  for (const entry of cached) {
+    const title = (entry.title || "").toLowerCase();
+    const body = (entry.contentText || entry.snippet || "").toLowerCase();
+    const dateForms = lowercaseDateForms(entry.date);
+    const dateHaystack = `${entry.date} ${dateForms}`;
+
+    const titleHasAll = tokens.every((token) => title.includes(token));
+    const bodyHasAll = tokens.every((token) => body.includes(token));
+    const dateHasAll = tokens.every((token) => dateHaystack.includes(token));
+    // A token may match the title while another matches the body; that is still
+    // a valid (weaker) hit, ranked below any phrase match.
+    const hasEveryToken = tokens.every(
+      (token) => title.includes(token) || body.includes(token),
+    );
+    if (!hasEveryToken && !dateHasAll) continue;
+
+    const titlePhrase = title.includes(phrase);
+    const bodyPhrase = body.includes(phrase);
+    const datePhrase = dateHaystack.includes(phrase);
+
+    let score = 0;
+    if (titlePhrase) score += TITLE_PHRASE;
+    else if (titleHasAll) score += TITLE_TOKENS;
+    if (bodyPhrase) score += BODY_PHRASE;
+    else if (bodyHasAll) score += BODY_TOKENS;
+    if (
+      tokens.every((token) => title.includes(token) || body.includes(token))
+    ) {
+      score += ALL_TOKENS;
+    }
+    if (datePhrase || dateHasAll) score += DATE_TERM;
+    // More distinct query tokens in the title break near-ties.
+    score += tokens.filter((token) => title.includes(token)).length;
+
+    const anchorIndex = bodyPhrase
+      ? body.indexOf(phrase)
+      : bodyHasAll
+        ? Math.max(0, body.indexOf(tokens[0] ?? ""))
+        : 0;
+
+    ranked.push({
+      entry,
+      score,
+      matchedIn:
+        titlePhrase || titleHasAll
+          ? "title"
+          : datePhrase || dateHasAll
+            ? "date"
+            : "body",
+      anchorIndex,
+    });
+  }
+
+  return ranked.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const byDate = b.entry.date.localeCompare(a.entry.date);
+    if (byDate !== 0) return byDate;
+    return (b.entry.updatedAt || "").localeCompare(a.entry.updatedAt || "");
+  });
+}
+
+/**
+ * Snippet centred on the first match, so the palette shows the words the
+ * writer searched for instead of the entry's opening line.
+ */
+export function createMatchSnippet(
+  text: string,
+  anchorIndex: number,
+  maxLength = 240,
+): string {
+  if (!text) return "";
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxLength) return cleaned;
+
+  // Map the anchor from the raw text to the whitespace-collapsed text.
+  const before = text.slice(0, Math.max(0, anchorIndex));
+  const collapsedAnchor = before.replace(/\s+/g, " ").length;
+  const start = Math.max(0, collapsedAnchor - Math.floor(maxLength / 3));
+  const end = Math.min(cleaned.length, start + maxLength);
+  const prefix = start > 0 ? "…" : "";
+  const suffix = end < cleaned.length ? "…" : "";
+  return `${prefix}${cleaned.slice(start, end)}${suffix}`;
+}
+
 /**
  * Pure filter over a decrypted local timeline. Extracted from the timeline
  * component so the search/filter behavior is unit-testable and shared by web

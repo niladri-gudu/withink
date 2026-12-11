@@ -6,673 +6,127 @@
 @source "../../../../packages/ui/src";
 @source "../../../../packages/theme/src";
 
+/* next-themes writes `.dark` on <html>; make Tailwind's dark: variant follow
+   the class instead of the OS media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ─── Z-index contract ──────────────────────────────────────────────────────
-   One scale for every layer in the app. New UI MUST use the matching tier;
-   do not invent in-between values.
-
-   0        content                page flow, cards, editor surface
-   20       sticky header          mobile running bar (header.tsx); also
-                                    the editor's sticky top row
-   30       desktop margin rail    sidebar.tsx aside
-   40       editor overlays        ONE owner per route: journal-editor-shell
-                                    renders the scroll-progress hairline,
-                                    floating toolbar, and save pill
-   60       navigation chrome      bottom tab bar, sheets, dialogs, drawers
-                                    (Radix portals land on <body>; give both
-                                     Overlay and Content z-[60])
+   0        content                page flow, plates, editor surface
+   20       sticky header          mobile running bar; editor sticky top row
+   30       desktop meridian rail  sidebar.tsx aside
+   40       editor overlays        scroll hairline, floating toolbar, save pill
+   60       navigation chrome      bottom dock, sheets, dialogs, drawers
    9999     lock gates             gate-layout.tsx and everything it renders
-
-   Anything at 60+ must be focus-trapped and Escape-closable.
    ───────────────────────────────────────────────────────────────────────── */
 
-/* The Field Ledger — the app surface's own visual world (see the direction
-   contract comment in layout.tsx). The docs site carries the same world;
-   these overrides re-theme the app into the inside of that notebook. */
+/* next/font variables → the semantic families in @withink/tokens. */
 @theme {
-  --font-sans: var(--font-alegreya), Georgia, serif;
-  --font-serif: var(--font-alegreya), Georgia, serif;
-  --font-mono: var(--font-alegreya), Georgia, serif;
-  --font-hand: var(--font-caveat), cursive;
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-literata), Georgia, Cambria, serif;
+  --font-display: var(--font-literata), Georgia, Cambria, serif;
+  --font-mono: var(--font-spline), ui-monospace, SFMono-Regular, monospace;
+  --font-hand: var(--font-literata), Georgia, Cambria, serif;
 }
 
-@layer base {
-  :root {
-    /* Manila desk, ledger-paper pages, iron-gall sepia ink, warm old-paper gold. */
-    --background: oklch(0.925 0.022 82);
-    --foreground: oklch(0.24 0.028 48);
-
-    --card: oklch(0.972 0.013 85);
-    --card-foreground: oklch(0.24 0.028 48);
-
-    --popover: oklch(0.972 0.013 85);
-    --popover-foreground: oklch(0.24 0.028 48);
-
-    --primary: oklch(0.24 0.028 48);
-    --primary-foreground: oklch(0.962 0.013 85);
-
-    --secondary: oklch(0.948 0.017 84);
-    --secondary-foreground: oklch(0.24 0.028 48);
-
-    --muted: oklch(0.948 0.017 84);
-    --muted-foreground: oklch(0.47 0.02 52);
-
-    /* Deep antique gold: tuned to ≥4.5:1 against the manila background so
-       accent-colored text (page headers, sync status, links) meets WCAG
-       1.4.3, while staying unmistakably gold. */
-    --accent: oklch(0.5 0.105 75);
-    --accent-foreground: oklch(0.962 0.013 85);
-
-    --destructive: oklch(0.5 0.15 30);
-    --destructive-foreground: oklch(0.962 0.013 85);
-
-    --border: oklch(0.84 0.018 79);
-    --input: oklch(0.84 0.018 79);
-    /* Focus indicators must hit ≥3:1 (WCAG 1.4.11) — the pale gold failed at
-       ~2.2:1, so rings share the deepened accent. */
-    --ring: oklch(0.5 0.105 75);
-
-    --radius: 0.75rem;
-
-    --sidebar: oklch(0.955 0.014 85);
-    --sidebar-foreground: oklch(0.24 0.028 48);
-    --sidebar-primary: oklch(0.24 0.028 48);
-    --sidebar-primary-foreground: oklch(0.962 0.013 85);
-    --sidebar-accent: oklch(0.93 0.02 82);
-    --sidebar-accent-foreground: oklch(0.24 0.028 48);
-    --sidebar-border: oklch(0.84 0.018 79);
-    --sidebar-ring: oklch(0.5 0.105 75);
-
-    --withink-paper-scale: 1;
-
-    /* Mood rating colors — one warm gold ramp, tuned for manila paper. Dark
-       umber for low moods, bright old-paper gold for radiant (One Accent Rule). */
-    --mood-angry: oklch(0.36 0.07 55);
-    --mood-angry-bg: oklch(0.36 0.07 55 / 0.12);
-    --mood-angry-border: oklch(0.36 0.07 55 / 0.24);
-    --mood-sad: oklch(0.41 0.07 62);
-    --mood-sad-bg: oklch(0.41 0.07 62 / 0.12);
-    --mood-sad-border: oklch(0.41 0.07 62 / 0.24);
-    --mood-neutral: oklch(0.47 0.07 70);
-    --mood-neutral-bg: oklch(0.47 0.07 70 / 0.14);
-    --mood-neutral-border: oklch(0.47 0.07 70 / 0.28);
-    --mood-happy: oklch(0.53 0.075 74);
-    --mood-happy-bg: oklch(0.53 0.075 74 / 0.14);
-    --mood-happy-border: oklch(0.53 0.075 74 / 0.28);
-    --mood-radiant: oklch(0.7 0.1 75);
-    --mood-radiant-bg: oklch(0.7 0.1 75 / 0.18);
-    --mood-radiant-border: oklch(0.7 0.1 75 / 0.32);
-  }
-
-  .dark {
-    /* The desk after dusk: deep umber, parchment text, night gold. */
-    --background: oklch(0.21 0.018 70);
-    --foreground: oklch(0.92 0.015 80);
-
-    --card: oklch(0.265 0.018 70);
-    --card-foreground: oklch(0.92 0.015 80);
-
-    --popover: oklch(0.265 0.018 70);
-    --popover-foreground: oklch(0.92 0.015 80);
-
-    --primary: oklch(0.92 0.015 80);
-    --primary-foreground: oklch(0.21 0.018 70);
-
-    --secondary: oklch(0.315 0.016 70);
-    --secondary-foreground: oklch(0.92 0.015 80);
-
-    --muted: oklch(0.315 0.016 70);
-    --muted-foreground: oklch(0.68 0.018 75);
-
-    --accent: oklch(0.74 0.11 75);
-    --accent-foreground: oklch(0.21 0.018 70);
-
-    /* Hardened for AA text contrast against the dark card (4.76:1 measured;
-       the filled destructive Button variant is unused app-side). */
-    --destructive: oklch(0.66 0.13 30);
-    --destructive-foreground: oklch(0.92 0.015 80);
-
-    --border: oklch(0.34 0.016 70);
-    --input: oklch(0.34 0.016 70);
-    --ring: oklch(0.74 0.11 75);
-
-    --sidebar: oklch(0.25 0.018 70);
-    --sidebar-foreground: oklch(0.92 0.015 80);
-    --sidebar-primary: oklch(0.92 0.015 80);
-    --sidebar-primary-foreground: oklch(0.21 0.018 70);
-    --sidebar-accent: oklch(0.3 0.018 70);
-    --sidebar-accent-foreground: oklch(0.92 0.015 80);
-    --sidebar-border: oklch(0.3 0.018 70);
-    --sidebar-ring: oklch(0.74 0.11 75);
-
-    /* Mood rating colors — gold ramp tuned for the desk after dusk. */
-    --mood-angry: oklch(0.74 0.055 60);
-    --mood-angry-bg: oklch(0.74 0.055 60 / 0.16);
-    --mood-angry-border: oklch(0.74 0.055 60 / 0.3);
-    --mood-sad: oklch(0.78 0.06 65);
-    --mood-sad-bg: oklch(0.78 0.06 65 / 0.16);
-    --mood-sad-border: oklch(0.78 0.06 65 / 0.3);
-    --mood-neutral: oklch(0.82 0.065 70);
-    --mood-neutral-bg: oklch(0.82 0.065 70 / 0.18);
-    --mood-neutral-border: oklch(0.82 0.065 70 / 0.34);
-    --mood-happy: oklch(0.86 0.075 73);
-    --mood-happy-bg: oklch(0.86 0.075 73 / 0.18);
-    --mood-happy-border: oklch(0.86 0.075 73 / 0.34);
-    --mood-radiant: oklch(0.9 0.09 76);
-    --mood-radiant-bg: oklch(0.9 0.09 76 / 0.22);
-    --mood-radiant-border: oklch(0.9 0.09 76 / 0.42);
-  }
+/* Selectable journal face (data-font) and interface face (data-ui-font).
+   Typography is orthogonal to the colour sky: users may mix freely. */
+[data-font="spectral"] {
+  --font-serif: var(--font-spectral), Georgia, serif;
+  --font-display: var(--font-spectral), Georgia, serif;
+}
+[data-font="source-serif"] {
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  --font-display: var(--font-source-serif), Georgia, serif;
+}
+[data-font="schibsted"] {
+  --font-serif: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+}
+[data-font="spline"] {
+  --font-serif: var(--font-spline), ui-monospace, monospace;
+  --font-display: var(--font-spline), ui-monospace, monospace;
+}
+[data-ui-font="literata"] {
+  --font-sans: var(--font-literata), Georgia, serif;
+}
+[data-ui-font="spline"] {
+  --font-sans: var(--font-spline), ui-monospace, monospace;
 }
 
-/* ─── Curated palettes (Plus tier) ─────────────────────────────────────────
-   Each palette is a full semantic-variable set applied via a data attribute
-   on <html> (set pre-paint by the inline head script in layout.tsx), stacked
-   on top of the existing light/dark class toggle:
-
-     light + palette → [data-palette] (later rule, beats :root)
-     dark  + palette → .dark[data-palette] (0-2-0, beats both)
-
-   Every accent below was contrast-measured (oklch→sRGB, WCAG relative
-   luminance): ≥4.5:1 as text against its own background AND card, ≥3:1 as
-   ring. Accent variants under [data-accent] are tuned dark-enough (light
-   mode) / bright-enough (dark mode) to hold those ratios against EVERY
-   palette background, since any variant may pair with any palette.
-   ───────────────────────────────────────────────────────────────────────── */
-
-@layer base {
-  /* Vellum — a cool green-tinted ledger; sage ink on pale vellum paper. */
-  [data-palette="vellum"] {
-    --background: oklch(0.945 0.014 120);
-    --foreground: oklch(0.27 0.025 150);
-
-    --card: oklch(0.965 0.01 120);
-    --card-foreground: oklch(0.27 0.025 150);
-
-    --popover: oklch(0.965 0.01 120);
-    --popover-foreground: oklch(0.27 0.025 150);
-
-    --primary: oklch(0.27 0.025 150);
-    --primary-foreground: oklch(0.965 0.01 120);
-
-    --secondary: oklch(0.915 0.016 125);
-    --secondary-foreground: oklch(0.27 0.025 150);
-
-    --muted: oklch(0.915 0.016 125);
-    /* 6.02:1 against vellum background. */
-    --muted-foreground: oklch(0.46 0.022 148);
-
-    /* Sage ink: 6.65:1 vs background, 7.05:1 vs card. */
-    --accent: oklch(0.43 0.085 152);
-    --accent-foreground: oklch(0.965 0.01 120);
-
-    --destructive: oklch(0.5 0.15 30);
-    --destructive-foreground: oklch(0.965 0.01 120);
-
-    --border: oklch(0.85 0.015 125);
-    --input: oklch(0.85 0.015 125);
-    --ring: oklch(0.43 0.085 152);
-
-    --sidebar: oklch(0.925 0.013 122);
-    --sidebar-foreground: oklch(0.27 0.025 150);
-    --sidebar-primary: oklch(0.27 0.025 150);
-    --sidebar-primary-foreground: oklch(0.965 0.01 120);
-    --sidebar-accent: oklch(0.9 0.018 124);
-    --sidebar-accent-foreground: oklch(0.27 0.025 150);
-    --sidebar-border: oklch(0.85 0.015 125);
-    --sidebar-ring: oklch(0.43 0.085 152);
-
-    /* Mood — one moss ramp (lightness carries the 1→5 progression). */
-    --mood-angry: oklch(0.36 0.05 148);
-    --mood-angry-bg: oklch(0.36 0.05 148 / 0.12);
-    --mood-angry-border: oklch(0.36 0.05 148 / 0.24);
-    --mood-sad: oklch(0.41 0.055 150);
-    --mood-sad-bg: oklch(0.41 0.055 150 / 0.12);
-    --mood-sad-border: oklch(0.41 0.055 150 / 0.24);
-    --mood-neutral: oklch(0.47 0.06 152);
-    --mood-neutral-bg: oklch(0.47 0.06 152 / 0.14);
-    --mood-neutral-border: oklch(0.47 0.06 152 / 0.28);
-    --mood-happy: oklch(0.53 0.065 155);
-    --mood-happy-bg: oklch(0.53 0.065 155 / 0.14);
-    --mood-happy-border: oklch(0.53 0.065 155 / 0.28);
-    --mood-radiant: oklch(0.7 0.09 158);
-    --mood-radiant-bg: oklch(0.7 0.09 158 / 0.18);
-    --mood-radiant-border: oklch(0.7 0.09 158 / 0.32);
-  }
-
-  .dark[data-palette="vellum"] {
-    /* The vellum ledger after dusk: deep moss charcoal, pale sage text. */
-    --background: oklch(0.2 0.02 150);
-    --foreground: oklch(0.91 0.015 125);
-
-    --card: oklch(0.245 0.018 150);
-    --card-foreground: oklch(0.91 0.015 125);
-
-    --popover: oklch(0.245 0.018 150);
-    --popover-foreground: oklch(0.91 0.015 125);
-
-    --primary: oklch(0.91 0.015 125);
-    --primary-foreground: oklch(0.2 0.02 150);
-
-    --secondary: oklch(0.3 0.016 150);
-    --secondary-foreground: oklch(0.91 0.015 125);
-
-    --muted: oklch(0.3 0.016 150);
-    /* 6.07:1 against moss background. */
-    --muted-foreground: oklch(0.67 0.02 140);
-
-    /* Bright moss: 8.70:1 vs background, 7.79:1 vs card. */
-    --accent: oklch(0.76 0.095 145);
-    --accent-foreground: oklch(0.2 0.02 150);
-
-    --destructive: oklch(0.66 0.13 30);
-    --destructive-foreground: oklch(0.91 0.015 125);
-
-    --border: oklch(0.33 0.016 150);
-    --input: oklch(0.33 0.016 150);
-    --ring: oklch(0.76 0.095 145);
-
-    --sidebar: oklch(0.23 0.018 150);
-    --sidebar-foreground: oklch(0.91 0.015 125);
-    --sidebar-primary: oklch(0.91 0.015 125);
-    --sidebar-primary-foreground: oklch(0.2 0.02 150);
-    --sidebar-accent: oklch(0.28 0.016 150);
-    --sidebar-accent-foreground: oklch(0.91 0.015 125);
-    --sidebar-border: oklch(0.28 0.016 150);
-    --sidebar-ring: oklch(0.76 0.095 145);
-
-    /* Mood — moss ramp, dusk-tuned. */
-    --mood-angry: oklch(0.74 0.04 148);
-    --mood-angry-bg: oklch(0.74 0.04 148 / 0.16);
-    --mood-angry-border: oklch(0.74 0.04 148 / 0.3);
-    --mood-sad: oklch(0.78 0.045 150);
-    --mood-sad-bg: oklch(0.78 0.045 150 / 0.16);
-    --mood-sad-border: oklch(0.78 0.045 150 / 0.3);
-    --mood-neutral: oklch(0.82 0.05 152);
-    --mood-neutral-bg: oklch(0.82 0.05 152 / 0.18);
-    --mood-neutral-border: oklch(0.82 0.05 152 / 0.34);
-    --mood-happy: oklch(0.86 0.055 155);
-    --mood-happy-bg: oklch(0.86 0.055 155 / 0.18);
-    --mood-happy-border: oklch(0.86 0.055 155 / 0.34);
-    --mood-radiant: oklch(0.9 0.07 158);
-    --mood-radiant-bg: oklch(0.9 0.07 158 / 0.22);
-    --mood-radiant-border: oklch(0.9 0.07 158 / 0.42);
-  }
-
-  /* Indigo Nook — blue-ink desk; iron-indigo on cool ivory, periwinkle at night. */
-  [data-palette="indigo-nook"] {
-    --background: oklch(0.94 0.012 260);
-    --foreground: oklch(0.27 0.03 265);
-
-    --card: oklch(0.962 0.008 260);
-    --card-foreground: oklch(0.27 0.03 265);
-
-    --popover: oklch(0.962 0.008 260);
-    --popover-foreground: oklch(0.27 0.03 265);
-
-    --primary: oklch(0.27 0.03 265);
-    --primary-foreground: oklch(0.962 0.008 260);
-
-    --secondary: oklch(0.915 0.014 262);
-    --secondary-foreground: oklch(0.27 0.03 265);
-
-    --muted: oklch(0.915 0.014 262);
-    /* 5.98:1 against ivory background. */
-    --muted-foreground: oklch(0.46 0.025 265);
-
-    /* Iron indigo: 7.23:1 vs background, 7.72:1 vs card. */
-    --accent: oklch(0.42 0.11 266);
-    --accent-foreground: oklch(0.962 0.008 260);
-
-    --destructive: oklch(0.5 0.15 30);
-    --destructive-foreground: oklch(0.962 0.008 260);
-
-    --border: oklch(0.845 0.014 262);
-    --input: oklch(0.845 0.014 262);
-    --ring: oklch(0.42 0.11 266);
-
-    --sidebar: oklch(0.925 0.011 261);
-    --sidebar-foreground: oklch(0.27 0.03 265);
-    --sidebar-primary: oklch(0.27 0.03 265);
-    --sidebar-primary-foreground: oklch(0.962 0.008 260);
-    --sidebar-accent: oklch(0.9 0.014 262);
-    --sidebar-accent-foreground: oklch(0.27 0.03 265);
-    --sidebar-border: oklch(0.845 0.014 262);
-    --sidebar-ring: oklch(0.42 0.11 266);
-
-    /* Mood — one periwinkle ramp. */
-    --mood-angry: oklch(0.36 0.06 264);
-    --mood-angry-bg: oklch(0.36 0.06 264 / 0.12);
-    --mood-angry-border: oklch(0.36 0.06 264 / 0.24);
-    --mood-sad: oklch(0.41 0.065 266);
-    --mood-sad-bg: oklch(0.41 0.065 266 / 0.12);
-    --mood-sad-border: oklch(0.41 0.065 266 / 0.24);
-    --mood-neutral: oklch(0.47 0.07 268);
-    --mood-neutral-bg: oklch(0.47 0.07 268 / 0.14);
-    --mood-neutral-border: oklch(0.47 0.07 268 / 0.28);
-    --mood-happy: oklch(0.53 0.075 270);
-    --mood-happy-bg: oklch(0.53 0.075 270 / 0.14);
-    --mood-happy-border: oklch(0.53 0.075 270 / 0.28);
-    --mood-radiant: oklch(0.7 0.095 272);
-    --mood-radiant-bg: oklch(0.7 0.095 272 / 0.18);
-    --mood-radiant-border: oklch(0.7 0.095 272 / 0.32);
-  }
-
-  .dark[data-palette="indigo-nook"] {
-    /* The nook after dusk: deep indigo, parchment-periwinkle text. */
-    --background: oklch(0.2 0.025 265);
-    --foreground: oklch(0.91 0.015 265);
-
-    --card: oklch(0.245 0.022 265);
-    --card-foreground: oklch(0.91 0.015 265);
-
-    --popover: oklch(0.245 0.022 265);
-    --popover-foreground: oklch(0.91 0.015 265);
-
-    --primary: oklch(0.91 0.015 265);
-    --primary-foreground: oklch(0.2 0.025 265);
-
-    --secondary: oklch(0.3 0.02 265);
-    --secondary-foreground: oklch(0.91 0.015 265);
-
-    --muted: oklch(0.3 0.02 265);
-    /* 6.28:1 against indigo background. */
-    --muted-foreground: oklch(0.68 0.02 268);
-
-    /* Periwinkle night ink: 8.35:1 vs background, 7.48:1 vs card. */
-    --accent: oklch(0.76 0.095 272);
-    --accent-foreground: oklch(0.2 0.025 265);
-
-    --destructive: oklch(0.66 0.13 30);
-    --destructive-foreground: oklch(0.91 0.015 265);
-
-    --border: oklch(0.33 0.02 265);
-    --input: oklch(0.33 0.02 265);
-    --ring: oklch(0.76 0.095 272);
-
-    --sidebar: oklch(0.23 0.022 265);
-    --sidebar-foreground: oklch(0.91 0.015 265);
-    --sidebar-primary: oklch(0.91 0.015 265);
-    --sidebar-primary-foreground: oklch(0.2 0.025 265);
-    --sidebar-accent: oklch(0.28 0.02 265);
-    --sidebar-accent-foreground: oklch(0.91 0.015 265);
-    --sidebar-border: oklch(0.28 0.02 265);
-    --sidebar-ring: oklch(0.76 0.095 272);
-
-    /* Mood — periwinkle ramp, dusk-tuned. */
-    --mood-angry: oklch(0.74 0.05 266);
-    --mood-angry-bg: oklch(0.74 0.05 266 / 0.16);
-    --mood-angry-border: oklch(0.74 0.05 266 / 0.3);
-    --mood-sad: oklch(0.78 0.055 268);
-    --mood-sad-bg: oklch(0.78 0.055 268 / 0.16);
-    --mood-sad-border: oklch(0.78 0.055 268 / 0.3);
-    --mood-neutral: oklch(0.82 0.06 270);
-    --mood-neutral-bg: oklch(0.82 0.06 270 / 0.18);
-    --mood-neutral-border: oklch(0.82 0.06 270 / 0.34);
-    --mood-happy: oklch(0.86 0.07 272);
-    --mood-happy-bg: oklch(0.86 0.07 272 / 0.18);
-    --mood-happy-border: oklch(0.86 0.07 272 / 0.34);
-    --mood-radiant: oklch(0.9 0.085 274);
-    --mood-radiant-bg: oklch(0.9 0.085 274 / 0.22);
-    --mood-radiant-border: oklch(0.9 0.085 274 / 0.42);
-  }
-
-  /* Rosewood — warm plum desk; mulberry ink on rose cream, rose gold at night. */
-  [data-palette="rosewood"] {
-    --background: oklch(0.94 0.015 30);
-    --foreground: oklch(0.26 0.028 25);
-
-    --card: oklch(0.962 0.01 30);
-    --card-foreground: oklch(0.26 0.028 25);
-
-    --popover: oklch(0.962 0.01 30);
-    --popover-foreground: oklch(0.26 0.028 25);
-
-    --primary: oklch(0.26 0.028 25);
-    --primary-foreground: oklch(0.962 0.01 30);
-
-    --secondary: oklch(0.91 0.017 32);
-    --secondary-foreground: oklch(0.26 0.028 25);
-
-    --muted: oklch(0.91 0.017 32);
-    /* 6.29:1 against rose background. */
-    --muted-foreground: oklch(0.45 0.025 25);
-
-    /* Mulberry: 7.12:1 vs background, 7.61:1 vs card. */
-    --accent: oklch(0.43 0.1 25);
-    --accent-foreground: oklch(0.962 0.01 30);
-
-    --destructive: oklch(0.5 0.15 30);
-    --destructive-foreground: oklch(0.962 0.01 30);
-
-    --border: oklch(0.845 0.016 32);
-    --input: oklch(0.845 0.016 32);
-    --ring: oklch(0.43 0.1 25);
-
-    --sidebar: oklch(0.925 0.013 31);
-    --sidebar-foreground: oklch(0.26 0.028 25);
-    --sidebar-primary: oklch(0.26 0.028 25);
-    --sidebar-primary-foreground: oklch(0.962 0.01 30);
-    --sidebar-accent: oklch(0.895 0.015 32);
-    --sidebar-accent-foreground: oklch(0.26 0.028 25);
-    --sidebar-border: oklch(0.845 0.016 32);
-    --sidebar-ring: oklch(0.43 0.1 25);
-
-    /* Mood — one rose ramp. */
-    --mood-angry: oklch(0.36 0.06 22);
-    --mood-angry-bg: oklch(0.36 0.06 22 / 0.12);
-    --mood-angry-border: oklch(0.36 0.06 22 / 0.24);
-    --mood-sad: oklch(0.41 0.065 24);
-    --mood-sad-bg: oklch(0.41 0.065 24 / 0.12);
-    --mood-sad-border: oklch(0.41 0.065 24 / 0.24);
-    --mood-neutral: oklch(0.47 0.07 26);
-    --mood-neutral-bg: oklch(0.47 0.07 26 / 0.14);
-    --mood-neutral-border: oklch(0.47 0.07 26 / 0.28);
-    --mood-happy: oklch(0.53 0.075 28);
-    --mood-happy-bg: oklch(0.53 0.075 28 / 0.14);
-    --mood-happy-border: oklch(0.53 0.075 28 / 0.28);
-    --mood-radiant: oklch(0.7 0.095 30);
-    --mood-radiant-bg: oklch(0.7 0.095 30 / 0.18);
-    --mood-radiant-border: oklch(0.7 0.095 30 / 0.32);
-  }
-
-  .dark[data-palette="rosewood"] {
-    /* The desk after dusk, in plum: deep rosewood, blush parchment text. */
-    --background: oklch(0.2 0.02 25);
-    --foreground: oklch(0.91 0.015 28);
-
-    --card: oklch(0.245 0.018 25);
-    --card-foreground: oklch(0.91 0.015 28);
-
-    --popover: oklch(0.245 0.018 25);
-    --popover-foreground: oklch(0.91 0.015 28);
-
-    --primary: oklch(0.91 0.015 28);
-    --primary-foreground: oklch(0.2 0.02 25);
-
-    --secondary: oklch(0.3 0.016 25);
-    --secondary-foreground: oklch(0.91 0.015 28);
-
-    --muted: oklch(0.3 0.016 25);
-    /* 6.27:1 against rosewood background. */
-    --muted-foreground: oklch(0.68 0.018 28);
-
-    /* Rose gold: 7.86:1 vs background, 7.05:1 vs card. */
-    --accent: oklch(0.75 0.1 30);
-    --accent-foreground: oklch(0.2 0.02 25);
-
-    --destructive: oklch(0.66 0.13 30);
-    --destructive-foreground: oklch(0.91 0.015 28);
-
-    --border: oklch(0.33 0.016 25);
-    --input: oklch(0.33 0.016 25);
-    --ring: oklch(0.75 0.1 30);
-
-    --sidebar: oklch(0.23 0.018 25);
-    --sidebar-foreground: oklch(0.91 0.015 28);
-    --sidebar-primary: oklch(0.91 0.015 28);
-    --sidebar-primary-foreground: oklch(0.2 0.02 25);
-    --sidebar-accent: oklch(0.28 0.016 25);
-    --sidebar-accent-foreground: oklch(0.91 0.015 28);
-    --sidebar-border: oklch(0.28 0.016 25);
-    --sidebar-ring: oklch(0.75 0.1 30);
-
-    /* Mood — rose ramp, dusk-tuned. */
-    --mood-angry: oklch(0.74 0.05 24);
-    --mood-angry-bg: oklch(0.74 0.05 24 / 0.16);
-    --mood-angry-border: oklch(0.74 0.05 24 / 0.3);
-    --mood-sad: oklch(0.78 0.055 26);
-    --mood-sad-bg: oklch(0.78 0.055 26 / 0.16);
-    --mood-sad-border: oklch(0.78 0.055 26 / 0.3);
-    --mood-neutral: oklch(0.82 0.06 28);
-    --mood-neutral-bg: oklch(0.82 0.06 28 / 0.18);
-    --mood-neutral-border: oklch(0.82 0.06 28 / 0.34);
-    --mood-happy: oklch(0.86 0.07 30);
-    --mood-happy-bg: oklch(0.86 0.07 30 / 0.18);
-    --mood-happy-border: oklch(0.86 0.07 30 / 0.34);
-    --mood-radiant: oklch(0.9 0.085 32);
-    --mood-radiant-bg: oklch(0.9 0.085 32 / 0.22);
-    --mood-radiant-border: oklch(0.9 0.085 32 / 0.42);
-  }
-
-  /* ─── Pro accent variants ───────────────────────────────────────────────
-     Override ONLY the accent trio; every other token (mood ramp, ink, paper)
-     stays with the palette. Each variant holds ≥4.5:1 against all six
-     palette backgrounds (light variants are dark enough, dark variants
-     bright enough — contrast is dominated by the lightness gap). */
-
-  /* Oxblood — dried-ink red. */
-  [data-accent="oxblood"] {
-    --accent: oklch(0.45 0.11 25);
-    --ring: oklch(0.45 0.11 25);
-  }
-  .dark[data-accent="oxblood"] {
-    --accent: oklch(0.75 0.1 28);
-    --ring: oklch(0.75 0.1 28);
-  }
-
-  /* Indigo Ink — iron-blue fountain pen. */
-  [data-accent="indigo-ink"] {
-    --accent: oklch(0.44 0.1 265);
-    --ring: oklch(0.44 0.1 265);
-  }
-  .dark[data-accent="indigo-ink"] {
-    --accent: oklch(0.76 0.09 270);
-    --ring: oklch(0.76 0.09 270);
-  }
-
-  /* Moss — pressed botanical green. */
-  [data-accent="moss"] {
-    --accent: oklch(0.44 0.08 152);
-    --ring: oklch(0.44 0.08 152);
-  }
-  .dark[data-accent="moss"] {
-    --accent: oklch(0.76 0.09 150);
-    --ring: oklch(0.76 0.09 150);
-  }
-
-  /* Antique Gold — the house accent. Explicit so it overrides a palette's own
-     accent (it is the default, but selecting it must still beat a curated
-     palette's --accent rather than falling back to it). Values mirror the base
-     gold tokens in :root / .dark so Standard looks unchanged. */
-  [data-accent="gold"] {
-    --accent: oklch(0.5 0.105 75);
-    --ring: oklch(0.5 0.105 75);
-  }
-  .dark[data-accent="gold"] {
-    --accent: oklch(0.74 0.11 75);
-    --ring: oklch(0.74 0.11 75);
-  }
-
-  /* ─── Pro typography pairings ───────────────────────────────────────────
-     Swap the reading faces only (the @theme font vars stay mapped to the
-     next/font CSS variables loaded in layout.tsx). Higher specificity via
-     html[data-font] beats Tailwind's @theme cascade layer. */
-
-  html[data-font="alegreya"] {
-    --font-sans: var(--font-alegreya), Georgia, serif;
-    --font-serif: var(--font-alegreya), Georgia, serif;
-    --font-mono: var(--font-alegreya), Georgia, serif;
-    --font-hand: var(--font-caveat), cursive;
-  }
-
-  html[data-font="literata"] {
-    --font-sans: var(--font-literata), Georgia, serif;
-    --font-serif: var(--font-literata), Georgia, serif;
-    --font-mono: var(--font-literata), Georgia, serif;
-    --font-hand: var(--font-caveat), cursive;
-  }
-
-  html[data-font="editorial"] {
-    --font-sans: var(--font-geist), system-ui, sans-serif;
-    --font-serif: var(--font-geist), system-ui, sans-serif;
-    --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-    --font-hand: var(--font-caveat), cursive;
-  }
-
-  html[data-font="codex"] {
-    --font-sans: var(--font-jetbrains-mono), ui-monospace, monospace;
-    --font-serif: var(--font-jetbrains-mono), ui-monospace, monospace;
-    --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
-    --font-hand: var(--font-caveat), cursive;
-  }
-
-  html[data-font="quill"] {
-    --font-sans: var(--font-cormorant), Georgia, serif;
-    --font-serif: var(--font-cormorant), Georgia, serif;
-    --font-mono: var(--font-cormorant), Georgia, serif;
-    --font-hand: var(--font-shadows), cursive;
-  }
-}
-
-/* Ledger-paper ruling behind writing surfaces: the open page, not a grid. */
-.ledger-rules {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--border), transparent 62%) 0 1px,
-    transparent 1px 2.25rem
+/* The observation field: a faint instrument grid behind entry plates. It is
+   structure, not texture — the same 32px module the meridian uses. */
+.observation-field {
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(
+    ellipse 90% 80% at 50% 0%,
+    black 0%,
+    transparent 78%
   );
-  mask-image: linear-gradient(to bottom, black 8%, transparent 97%);
 }
 
-/* Tiptap Rich Text Editor Styling System */
+/* Compatibility alias for surfaces still naming the old world. */
+.ledger-rules {
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(to bottom, black 12%, transparent 96%);
+}
+
+/* ── Tiptap content styles ─────────────────────────────────────────────── */
+
 .tiptap {
   outline: none;
   caret-color: var(--accent);
+  color: var(--foreground);
+  font-family: var(--font-serif);
+  font-size: var(--journal-size, 1.1875rem);
+  line-height: var(--journal-leading, 1.75);
+  letter-spacing: -0.003em;
+  /* The measure the writer chooses. `margin-inline: auto` centres the column
+     inside the padded editor shell, so a narrow width narrows the text
+     without pinning it to the left edge. */
+  max-width: var(--reading-width, 66ch);
+  margin-inline: auto;
 }
 
 .tiptap p {
-  margin-top: 0.75em;
-  margin-bottom: 0.75em;
-  line-height: 1.75;
+  margin-top: 0.7em;
+  margin-bottom: 0.7em;
 }
 
 .tiptap p:first-child {
   margin-top: 0;
-} /* Headings */
+}
+
 .tiptap h1 {
-  font-family: var(--font-serif), Georgia, serif;
-  font-size: 2.125rem;
-  font-weight: 700;
-  line-height: 1.25;
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
   margin-top: 1.5em;
   margin-bottom: 0.5em;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--foreground);
 }
 
 .tiptap h2 {
-  font-family: var(--font-serif), Georgia, serif;
-  font-size: 1.625rem;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.28;
   margin-top: 1.35em;
   margin-bottom: 0.45em;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--foreground);
 }
 
 .tiptap h3 {
-  font-family: var(--font-serif), Georgia, serif;
-  font-size: 1.35rem;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.35;
   margin-top: 1.2em;
@@ -684,33 +138,33 @@
 .tiptap ul:not([data-type="taskList"]) {
   list-style-type: disc;
   padding-left: 1.5rem;
-  margin-top: 0.75em;
-  margin-bottom: 0.75em;
+  margin-top: 0.7em;
+  margin-bottom: 0.7em;
 }
 
 .tiptap ol {
   list-style-type: decimal;
   padding-left: 1.5rem;
-  margin-top: 0.75em;
-  margin-bottom: 0.75em;
+  margin-top: 0.7em;
+  margin-bottom: 0.7em;
 }
 
 .tiptap li {
   margin-top: 0.25em;
   margin-bottom: 0.25em;
-  line-height: 1.7;
+  line-height: var(--journal-leading, 1.7);
 }
 
 .tiptap li p {
   margin: 0;
 }
 
-/* Task Checklists */
+/* Task checklists */
 .tiptap ul[data-type="taskList"] {
   list-style: none;
   padding: 0;
-  margin-top: 0.75em;
-  margin-bottom: 0.75em;
+  margin-top: 0.7em;
+  margin-bottom: 0.7em;
 }
 
 .tiptap ul[data-type="taskList"] li {
@@ -742,8 +196,8 @@
 }
 
 .tiptap ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
-  background-color: var(--foreground);
-  border-color: var(--foreground);
+  background-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .tiptap
@@ -754,8 +208,8 @@
   content: "";
   width: 0.65rem;
   height: 0.4rem;
-  border-left: 2px solid var(--background);
-  border-bottom: 2px solid var(--background);
+  border-left: 2px solid var(--accent-foreground);
+  border-bottom: 2px solid var(--accent-foreground);
   transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 
@@ -777,25 +231,22 @@
 
 /* Blockquotes */
 .tiptap blockquote {
-  border-left: 2px solid color-mix(in oklch, var(--accent), transparent 40%);
-  padding-left: 1.25rem;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
-  margin-top: 1.25em;
-  margin-bottom: 1.25em;
+  border-left: 2px solid var(--accent);
+  padding: 0.75rem 0 0.75rem 1.25rem;
+  margin-top: 1.4em;
+  margin-bottom: 1.4em;
   font-style: italic;
   color: var(--muted-foreground);
-  background: var(--muted);
-  border-radius: 0 0.5rem 0.5rem 0;
+  background: linear-gradient(to right, var(--accent-soft), transparent 70%);
 }
 
 .tiptap blockquote p {
   margin: 0.25em 0;
 }
 
-/* Code & Code Blocks — embedded code is content, so it keeps a true mono */
+/* Code is content: it keeps a true mono face. */
 .tiptap code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875em;
   padding: 0.15em 0.4em;
   border-radius: 0.375rem;
@@ -805,7 +256,7 @@
 }
 
 .tiptap pre {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   padding: 1rem 1.25rem;
   border-radius: 0.75rem;
@@ -827,21 +278,20 @@
 
 /* Highlights */
 .tiptap mark {
-  background-color: oklch(0.88 0.12 85 / 0.55);
+  background-color: var(--accent-soft);
   color: inherit;
   padding: 0.1em 0.3em;
   border-radius: 0.25rem;
+  box-shadow: inset 0 -0.35em 0 var(--accent-soft);
 }
 
-.dark .tiptap mark {
-  background-color: oklch(0.45 0.1 85 / 0.5);
-} /* Placeholder */
+/* Placeholder */
 @keyframes placeholderFadeIn {
   from {
     opacity: 0;
   }
   to {
-    opacity: 0.45;
+    opacity: 0.5;
   }
 }
 
@@ -865,18 +315,108 @@
 .tiptap img {
   max-width: 100%;
   height: auto;
-  border-radius: 0.875rem;
-  margin-top: 1.25em;
-  margin-bottom: 1.25em;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.08);
-  transition: transform 200ms ease;
+  border-radius: 0.75rem;
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+  border: 1px solid var(--border);
 }
 
-/* Horizontal Rule */
+@media (prefers-reduced-motion: no-preference) {
+  .tiptap img {
+    transition: transform 200ms ease;
+  }
+}
+
+/* Horizontal rule */
 .tiptap hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin-top: 2em;
-  margin-bottom: 2em;
-  opacity: 0.6;
+  margin-top: 2.25em;
+  margin-bottom: 2.25em;
+  opacity: 0.7;
+}
+
+/* ------------------------------------------------------------------ */
+/* Print: only the page itself, never the app chrome.                  */
+/* The editor writing column carries [data-print-root]; the rail,      */
+/* masthead, floating toolbar and toasts are hidden. Ink is forced to  */
+/* near-black so a dark-mode page still prints legibly.                */
+/* ------------------------------------------------------------------ */
+@page {
+  margin: 16mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  /* The app shell scrolls inside #main-content; print needs the whole
+     document to flow instead of one clipped viewport. */
+  #main-content,
+  #main-content > div,
+  #main-content > div > div {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  header,
+  nav,
+  aside,
+  [data-print-root] ~ * {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible;
+  }
+
+  [data-print-root] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none !important;
+    padding: 0 !important;
+    color: #111 !important;
+  }
+
+  [data-print-root] * {
+    color: #111 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  [data-print-root] .tiptap {
+    min-height: 0 !important;
+  }
+  [data-print-root] .tiptap[data-focus-active] [data-focus-dim] {
+    opacity: 1 !important;
+  }
+  [data-print-root] .tiptap p.is-editor-empty:first-child::before {
+    content: none !important;
+  }
+  [data-print-root] .tiptap img {
+    max-width: 100% !important;
+    border: none !important;
+    break-inside: avoid;
+  }
+  [data-print-root] mark {
+    background-color: #eee !important;
+  }
+  [data-print-root] .tiptap pre,
+  [data-print-root] .tiptap blockquote {
+    border-color: #999 !important;
+  }
+  [data-print-root] a {
+    text-decoration: underline;
+  }
 }

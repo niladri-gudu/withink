@@ -14,3 +14,5 @@ export * from "./storage";
 export * from "./sync";
 export * from "./sync-engine";
 export * from "./archive";
+export * from "./document";
+export * from "./local-journal";

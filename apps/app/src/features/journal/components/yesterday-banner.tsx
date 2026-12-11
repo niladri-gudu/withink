@@ -6,14 +6,18 @@ import Link from "next/link";
 import { Button } from "@withink/ui/button";
 import { IconButton } from "@withink/ui/icon-button";
 import { Calendar, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useAppReducedMotion } from "@/features/settings/appearance/use-app-reduced-motion";
 
 import { ROUTES } from "@/constants/routes";
 import { safeStorage } from "@/lib/safe-storage";
+import { formatDisplayDate } from "@/lib/utils/date";
 
 interface YesterdayBannerProps {
   yesterday: string;
   today: string;
+  /** The account's all-time entry count; brand-new accounts hide the nudge. */
+  hasAnyEntries: boolean;
 }
 
 /** Session-scoped dismissal, keyed by the missed date so a different missed
@@ -23,12 +27,16 @@ function dismissalKey(yesterday: string) {
 }
 
 /**
- * The quiet "you still have time to write yesterday" note. A hairline card,
- * dismissible for the session — it informs once and never nags.
+ * The quiet "you still have time to write yesterday" note. A hairline plate
+ * with a gold mark, dismissible for the session — it informs once, never nags.
  */
-export function YesterdayBanner({ yesterday, today }: YesterdayBannerProps) {
+export function YesterdayBanner({
+  yesterday,
+  today,
+  hasAnyEntries,
+}: YesterdayBannerProps) {
   const [dismissed, setDismissed] = useState(false);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useAppReducedMotion();
 
   useEffect(() => {
     // Synced after mount so SSR and the first client render agree; reading
@@ -44,6 +52,9 @@ export function YesterdayBanner({ yesterday, today }: YesterdayBannerProps) {
     setDismissed(true);
   };
 
+  // A brand-new account has no "yesterday" to return to yet.
+  if (!hasAnyEntries) return null;
+
   return (
     <AnimatePresence>
       {!dismissed && (
@@ -53,39 +64,45 @@ export function YesterdayBanner({ yesterday, today }: YesterdayBannerProps) {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: reduceMotion ? 0 : 0.2, ease: "easeOut" }}
-          className="border-border bg-card flex flex-col justify-between gap-4 rounded-xl border p-5 sm:flex-row sm:items-center"
+          className="border-border bg-card flex flex-col justify-between gap-4 rounded-lg border py-3 pr-2 pl-4 sm:flex-row sm:items-center sm:pl-5"
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-              <Calendar className="h-5 w-5" />
-            </div>
+          <div className="flex min-w-0 items-start gap-3">
+            <Calendar
+              className="text-accent mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
             <div className="min-w-0">
-              <h4 className="text-foreground text-sm font-bold">
-                Write Yesterday&apos;s Reflection
-              </h4>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                It looks like you missed writing yesterday. You still have time
-                to capture your thoughts before the archive seals.
+              <h2 className="text-title text-foreground">
+                Yesterday is still open
+              </h2>
+              <p className="text-body-small text-muted-foreground">
+                {formatDisplayDate(yesterday, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}{" "}
+                has no entry yet. You can still write it before it closes.
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-1 self-end sm:self-center">
+          <div className="flex shrink-0 items-center justify-end gap-1 self-stretch sm:self-center">
             <Button
               asChild
-              className="h-11 w-full cursor-pointer px-5 sm:h-10 sm:w-auto"
+              variant="outline"
+              className="h-11 w-full cursor-pointer px-4 sm:h-9 sm:w-auto"
             >
               <Link
                 href={`${ROUTES.APP.ENTRY(yesterday)}?today=${today}` as Route}
               >
-                Write Yesterday
+                Write yesterday
               </Link>
             </Button>
             <IconButton
               variant="ghost"
               aria-label="Dismiss this reminder"
               onClick={dismiss}
-              className="-mr-1 shrink-0"
+              className="shrink-0"
             >
               <X className="h-4 w-4" />
             </IconButton>

@@ -11,10 +11,22 @@ const FOCUSABLE_SELECTOR =
  * otherwise cycle through a stale element list that misses newly-shown
  * controls.
  */
-export function useFocusTrap(active: boolean) {
+export function useFocusTrap(
+  active: boolean,
+  /**
+   * Used only when the element that opened the trap has been removed from the
+   * DOM by the time it closes (for example, deleting the media item whose
+   * thumbnail opened the lightbox). Returning null falls back to no restore.
+   */
+  getFallbackFocus?: () => HTMLElement | null,
+) {
   const containerRef = useRef<HTMLElement | null>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fallbackRef = useRef(getFallbackFocus);
+  useEffect(() => {
+    fallbackRef.current = getFallbackFocus;
+  });
 
   useEffect(() => {
     if (!active) return;
@@ -87,12 +99,19 @@ export function useFocusTrap(active: boolean) {
       // after this trap has already moved on.
       if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
       window.removeEventListener("keydown", handleKeyDown);
-      // Restore focus to the previously active element
+      // Restore focus to the previously active element. If it was removed
+      // while the trap was open, restore to the caller's fallback instead of
+      // silently dropping focus to <body>.
       const restoreEl = previousActiveElementRef.current;
-      if (restoreEl) {
+      const stillMounted =
+        restoreEl !== null && restoreEl.isConnected === true;
+      const target = stillMounted
+        ? restoreEl
+        : (fallbackRef.current?.() ?? null);
+      if (target && target.isConnected !== false) {
         // Small delay to prevent issues with state updates
         restoreTimerRef.current = setTimeout(() => {
-          restoreEl.focus();
+          if (target.isConnected !== false) target.focus();
           restoreTimerRef.current = null;
         }, 50);
       }

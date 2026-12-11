@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isClientCiphertext } from "@withink/core/ciphertext";
 import { countWords } from "@withink/core/text";
 import { Button } from "@withink/ui/button";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { diaryCacheDB } from "@/lib/diary-cache-db";
@@ -238,21 +239,16 @@ export function DataImportCard() {
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <h3 className="text-foreground font-serif text-base font-semibold">
-          Import a journal
-        </h3>
-        <p className="text-muted-foreground text-sm">
-          Restore the ZIP from <strong>Export</strong> above. Dates already on
-          this device are skipped; entries are encrypted locally and synced in
-          the background.
-        </p>
-      </div>
+      <p className="text-caption max-w-[68ch]">
+        Restore the ZIP from your last export. Dates already on this device are
+        skipped; entries are encrypted locally and synced in the background.
+      </p>
       <div className="flex flex-wrap items-center gap-3">
         <input
           ref={inputRef}
           type="file"
           accept=".zip,application/zip"
+          aria-label="Choose an exported ZIP to restore"
           className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -265,18 +261,18 @@ export function DataImportCard() {
           variant="outline"
           onClick={() => inputRef.current?.click()}
           disabled={busy || (isClientEncrypted && !masterKey)}
+          className="gap-2"
         >
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
           {busy ? "Importing…" : "Choose archive…"}
         </Button>
         {isClientEncrypted && !masterKey && (
-          <span className="text-muted-foreground text-xs">
-            Unlock your diary to import.
-          </span>
+          <span className="text-caption">Unlock your diary to import.</span>
         )}
       </div>
       {result && (
-        <p className="text-muted-foreground text-xs" role="status">
-          Imported {result.imported} · Skipped {result.skipped} · Failed{" "}
+        <p className="text-readout text-muted-foreground" role="status">
+          Imported {result.imported} / Skipped {result.skipped} / Failed{" "}
           {result.failed}
         </p>
       )}

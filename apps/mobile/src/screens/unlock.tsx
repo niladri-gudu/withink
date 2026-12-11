@@ -13,7 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Field } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useDiary } from '@/providers/diary-provider';
+import { describeError, useDiary } from '@/providers/diary-provider';
 
 /**
  * The diary gate: password unlock with the derivation done on-device, plus the
@@ -138,7 +138,9 @@ export function UnlockGate() {
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              void signOut();
+              // Refuses while unsynced edits remain: surface the reason
+              // instead of silently discarding the encrypted queue.
+              void signOut().catch((err) => setError(describeError(err)));
             }}
             style={styles.signOut}
           >

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@withink/ui/button";
-import { Card } from "@withink/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import {
 import { IconButton } from "@withink/ui/icon-button";
 import { Input } from "@withink/ui/input";
 import { cn } from "@withink/utils";
-import { Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -23,8 +23,11 @@ import { z } from "zod";
 import { ROUTES } from "@/constants/routes";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PageHeader } from "@/features/app-shell/components/page-header";
 import { UpgradeDialog } from "@/features/billing/components/upgrade-dialog";
 import type { ResolvedPlan } from "@/features/billing/config/plans";
+import { useLocalNotebooks } from "@/features/journal/hooks/use-local-notebooks";
+import { useLocalPlan } from "@/features/profile/use-local-plan";
 
 import {
   createNotebookAction,
@@ -37,10 +40,16 @@ import type { NotebookSummary } from "../services/notebook-service";
 import { notebookNameSchema } from "../validation/notebook-schema";
 
 interface NotebooksShellProps {
-  initialNotebooks: NotebookSummary[];
-  /** The viewer's plan notebook cap (1 / 3 / 10). */
-  limit: number;
-  plan: ResolvedPlan;
+  /** Server-seeded list for legacy accounts; encrypted accounts read cache. */
+  initialNotebooks?: NotebookSummary[];
+  /** The viewer's plan notebook cap (1 / 3 / 10); read locally when omitted. */
+  limit?: number;
+  /** Server-resolved plan; read from the local profile when omitted. */
+  plan?: ResolvedPlan;
+  /** True for zero-knowledge accounts: seed from IndexedDB + refresh behind. */
+  accountEncrypted?: boolean;
+  /** Server-resolved viewer-local today (YYYY-MM-DD) for the readout line. */
+  today?: string;
 }
 
 type NameFormValues = { name: string };
@@ -53,11 +62,22 @@ function toIsoDay(iso: string): string {
 }
 
 export function NotebooksShell({
-  initialNotebooks,
+  initialNotebooks = [],
   limit,
   plan,
+  accountEncrypted = false,
+  today,
 }: NotebooksShellProps) {
-  const [notebooks, setNotebooks] = useState(initialNotebooks);
+  const localPlan = useLocalPlan();
+  const localNotebooks = useLocalNotebooks(accountEncrypted);
+  const effectivePlan = plan ?? localPlan.plan;
+  const effectiveLimit = limit ?? localPlan.notebookLimit;
+  const [serverNotebooks, setServerNotebooks] = useState(initialNotebooks);
+  // Encrypted accounts paint from the local store; legacy accounts (and the
+  // rollout-off path) keep the server-seeded list in component state.
+  const notebooks = accountEncrypted
+    ? localNotebooks.notebooks
+    : serverNotebooks;
   const [createOpen, setCreateOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<NotebookSummary | null>(
     null,
@@ -70,7 +90,7 @@ export function NotebooksShell({
   const [busy, setBusy] = useState(false);
   const router = useRouter();
 
-  const atLimit = notebooks.length >= limit;
+  const atLimit = notebooks.length >= effectiveLimit;
 
   // Whole-card navigation: the shelf is a table of contents — tapping a
   // notebook opens its timeline. Buttons inside stop propagation.
@@ -86,7 +106,8 @@ export function NotebooksShell({
     startTransition(async () => {
       const res = await listNotebooksAction();
       if (res.success && res.data) {
-        setNotebooks(res.data);
+        setServerNotebooks(res.data);
+        if (accountEncrypted) localNotebooks.persist(res.data);
       }
     });
   };
@@ -99,7 +120,7 @@ export function NotebooksShell({
       setCreateOpen(true);
       return;
     }
-    if (plan === "pro") {
+    if (effectivePlan === "pro") {
       setPaywallOpen(true); // renders as the informational cap dialog
       return;
     }
@@ -120,169 +141,64 @@ export function NotebooksShell({
     });
   };
 
+  const limitLabel = Number.isFinite(effectiveLimit)
+    ? `${effectiveLimit}`
+    : "∞";
+
   return (
-    <div className="w-full space-y-8">
-      <header>
-        <div className="border-border/70 flex items-baseline justify-between gap-4 border-b pb-3">
-          <span className="text-running-head text-muted-foreground/70">
-            Notebooks
-          </span>
-          <span className="text-caption text-muted-foreground/50 tabular-nums">
-            {notebooks.length} of{" "}
-            {limit === Number.POSITIVE_INFINITY ? "∞" : limit}
-          </span>
+    <div className="w-full space-y-10">
+      <PageHeader
+        runningHead="Notebooks"
+        title="Your"
+        accent="notebooks."
+        description="Each day's reflection is filed into one notebook. Reading and writing stay unlimited everywhere."
+        today={today}
+        action={
+          <Button asChild variant="outline" className="gap-2">
+            <Link href={ROUTES.APP.ENTRIES}>
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Browse entries
+            </Link>
+          </Button>
+        }
+      />
+
+      <section aria-labelledby="notebook-index-heading" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <h2 id="notebook-index-heading" className="text-h3 text-foreground">
+            Index
+          </h2>
+          <p className="text-readout text-muted-foreground tabular-nums">
+            {notebooks.length} of {limitLabel} used
+            {atLimit ? " / at your limit" : ""}
+          </p>
         </div>
+        <div className="border-border border-t" />
 
-        <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <p className="text-muted-foreground/70 font-hand text-lg leading-snug">
-              every journal, kept in its place
-            </p>
-            <h1 className="text-foreground font-serif text-3xl leading-none font-bold tracking-tight sm:text-4xl">
-              Your{" "}
-              <span className="text-accent font-normal">shelf</span>
-            </h1>
-            <p className="text-body-small text-muted-foreground mt-1">
-              Each day&apos;s reflection is filed into one notebook. Reading and
-              writing stay unlimited everywhere.
-            </p>
-          </div>
-          <div className="shrink-0">
-            <Button onClick={handleNewClick} disabled={pending}>
-              New notebook
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <ul
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        aria-busy={pending}
-      >
-        {notebooks.map((notebook, index) => (
-          <li key={notebook.id}>
-            <Card
-              interactive
-              role="link"
-              tabIndex={0}
-              aria-label={`Open ${notebook.name} entries`}
-              onClick={() => openNotebook(notebook.id)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openNotebook(notebook.id);
-                }
-              }}
-              className="focus-visible:ring-ring relative h-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              {/* The open-folio tick: the rail's gold language marking the
-                  notebook where new pages land. An element, not a border. */}
-              {notebook.isDefault && (
-                <span
-                  aria-hidden="true"
-                  className="bg-accent absolute top-6 bottom-6 left-0 w-[3px] rounded-r-full"
-                />
-              )}
-
-              <div className="flex h-full flex-col p-6">
-                {/* Folio line: shelf numeral ruled across like the codex index */}
-                <div className="flex items-center gap-3">
-                  <span
-                    className={cn(
-                      "text-running-head",
-                      notebook.isDefault
-                        ? "text-accent"
-                        : "text-muted-foreground/60",
-                    )}
-                  >
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="border-border/60 flex-1 border-t border-dashed"
-                  />
-                </div>
-
-                <h2 className="text-foreground mt-3 font-serif text-2xl leading-snug font-semibold break-words">
-                  {notebook.name}
-                </h2>
-
-                <p className="text-running-head text-muted-foreground/70 mt-1.5">
-                  {notebook.entryCount === 1
-                    ? "1 entry"
-                    : `${notebook.entryCount} entries`}
-                  {notebook.lastWrittenAt
-                    ? ` · ${formatDisplayDate(
-                        toIsoDay(notebook.lastWrittenAt),
-                        {
-                          month: "short",
-                          day: "numeric",
-                        },
-                      )}`
-                    : ""}
-                </p>
-
-                {notebook.isDefault && (
-                  <p className="text-accent font-hand mt-1 text-lg leading-snug">
-                    new pages land here
-                  </p>
-                )}
-
-                {/* The blank page: faint ruled lines waiting for ink */}
-                <div className="mt-auto space-y-2.5 pt-6" aria-hidden="true">
-                  <div className="border-border/80 border-t" />
-                  <div className="border-border/50 border-t" />
-                  <div className="border-border/30 border-t" />
-                </div>
-
-                <div className="border-border/60 mt-4 flex flex-wrap items-center gap-y-1 border-t pt-2">
-                  {!notebook.isDefault && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending || busy}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSetDefault(notebook);
-                      }}
-                    >
-                      Make default
-                    </Button>
-                  )}
-                  <span className="flex-1" />
-                  <IconButton
-                    variant="ghost"
-                    aria-label={`Rename ${notebook.name}`}
-                    title="Rename"
-                    className="text-muted-foreground/70 hover:text-foreground"
-                    disabled={pending || busy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRenameTarget(notebook);
-                    }}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </IconButton>
-                  <IconButton
-                    variant="ghost"
-                    aria-label={`Delete ${notebook.name}`}
-                    title="Delete"
-                    className="text-muted-foreground/70 hover:text-destructive"
-                    disabled={pending || busy}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeleteTarget(notebook);
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </IconButton>
-                </div>
-              </div>
-            </Card>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={pending}>
+          {notebooks.map((notebook, index) => (
+            <li key={notebook.id} className="min-w-0">
+              <NotebookPlate
+                notebook={notebook}
+                folio={String(index + 1).padStart(2, "0")}
+                busy={pending || busy}
+                onOpen={() => openNotebook(notebook.id)}
+                onSetDefault={() => handleSetDefault(notebook)}
+                onRename={() => setRenameTarget(notebook)}
+                onDelete={() => setDeleteTarget(notebook)}
+              />
+            </li>
+          ))}
+          <li className="min-w-0">
+            <NewNotebookPlate
+              atLimit={atLimit}
+              limit={effectiveLimit}
+              disabled={pending}
+              onClick={handleNewClick}
+            />
           </li>
-        ))}
-      </ul>
+        </ul>
+      </section>
 
       <NameDialog
         open={createOpen}
@@ -366,9 +282,174 @@ export function NotebooksShell({
         open={paywallOpen}
         onOpenChange={setPaywallOpen}
         reason="notebooks"
-        plan={plan}
+        plan={effectivePlan}
       />
     </div>
+  );
+}
+
+interface NotebookPlateProps {
+  notebook: NotebookSummary;
+  folio: string;
+  busy: boolean;
+  onOpen: () => void;
+  onSetDefault: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}
+
+/**
+ * One notebook as a flat plate on a hairline: folio numeral, name, filing
+ * count, then a footer of actions. The default notebook carries a gold tick
+ * edge and a "new pages land here" mark — an element, never a coloured border.
+ */
+function NotebookPlate({
+  notebook,
+  folio,
+  busy,
+  onOpen,
+  onSetDefault,
+  onRename,
+  onDelete,
+}: NotebookPlateProps) {
+  const written = notebook.lastWrittenAt
+    ? formatDisplayDate(toIsoDay(notebook.lastWrittenAt), {
+        month: "short",
+        day: "numeric",
+      })
+    : null;
+
+  return (
+    <div
+      className="focus-within:border-accent/70 hover:border-accent/50 group bg-card border-border relative flex h-full flex-col overflow-hidden rounded-lg border transition-colors"
+    >
+      {notebook.isDefault && (
+        <span
+          aria-hidden="true"
+          className="bg-accent absolute top-0 left-0 h-full w-[3px]"
+        />
+      )}
+
+      <div className="flex items-start justify-between gap-3 px-5 pt-4">
+        <span
+          className={cn(
+            "text-readout tabular-nums",
+            notebook.isDefault ? "text-accent" : "text-tick",
+          )}
+        >
+          No. {folio}
+        </span>
+        {notebook.isDefault && (
+          <span className="text-readout text-accent-text inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="bg-accent size-1.5 rounded-full" />
+            Active
+          </span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        className="focus-visible:ring-ring mt-2 flex cursor-pointer items-start gap-3 px-5 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+        aria-label={`Open ${notebook.name} entries`}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="text-title text-foreground block break-words">
+            {notebook.name}
+          </span>
+          <span className="text-readout text-muted-foreground mt-1.5 block tabular-nums">
+            {notebook.entryCount === 1
+              ? "1 entry"
+              : `${notebook.entryCount} entries`}
+            {written ? ` / last ${written}` : " / empty"}
+          </span>
+        </span>
+        <ArrowRight
+          aria-hidden="true"
+          className="text-tick group-hover:text-accent mt-1 h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+        />
+      </button>
+
+      {notebook.isDefault && (
+        <p className="text-caption text-accent-text mt-2 px-5">
+          New pages land here.
+        </p>
+      )}
+
+      <div className="border-border mt-auto flex items-center gap-1 border-t px-2 py-1.5">
+        {!notebook.isDefault && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={onSetDefault}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            Make default
+          </Button>
+        )}
+        <span className="flex-1" />
+        <IconButton
+          variant="ghost"
+          aria-label={`Rename ${notebook.name}`}
+          title="Rename"
+          className="text-muted-foreground hover:text-foreground"
+          disabled={busy}
+          onClick={onRename}
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          variant="ghost"
+          aria-label={`Delete ${notebook.name}`}
+          title="Delete"
+          className="text-muted-foreground hover:text-destructive"
+          disabled={busy}
+          onClick={onDelete}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+/** The shelf's next slot. At the limit it still opens the upgrade path. */
+function NewNotebookPlate({
+  atLimit,
+  limit,
+  disabled,
+  onClick,
+}: {
+  atLimit: boolean;
+  limit: number;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="group border-border hover:border-accent/60 hover:bg-accent-soft/30 focus-visible:ring-ring flex h-full min-h-40 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-5 py-8 text-center transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+    >
+      <Plus
+        aria-hidden="true"
+        className="text-muted-foreground group-hover:text-accent h-5 w-5 transition-colors"
+      />
+      <span className="min-w-0">
+        <span className="text-title text-foreground block">
+          {atLimit ? "Add another notebook" : "New notebook"}
+        </span>
+        <span className="text-caption mt-1 block">
+          {atLimit
+            ? Number.isFinite(limit)
+              ? `Your plan holds ${limit}. Upgrade to add more.`
+              : "Then name it, and file entries into it."
+            : "A separate place for dreams, work, or gratitude."}
+        </span>
+      </span>
+    </button>
   );
 }
 

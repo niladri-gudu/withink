@@ -5,14 +5,12 @@ import type {
   FeedbackRequest,
   LetterFull,
   LetterMeta,
-  LockSettingsView,
   MediaLibraryResponse,
   MediaUploadRequest,
   MediaUploadResponse,
   MobileBootstrap,
   NotificationSettingsView,
   PlaintextMigrationView,
-  UnlockResponse,
 } from "@withink/contracts";
 import type {
   NotebookSummary,
@@ -104,13 +102,6 @@ export function createApiClient(options: ApiClientOptions): WithinkApiClient {
       return await request<MobileBootstrap>("/api/mobile/bootstrap");
     },
 
-    async unlock(proof: string) {
-      return await request<UnlockResponse>("/api/unlock", {
-        method: "POST",
-        body: JSON.stringify({ proof }),
-      });
-    },
-
     async getSyncList() {
       const result = await request<SyncManifestResponse>("/api/sync/manifest");
       return result.entries;
@@ -131,7 +122,12 @@ export function createApiClient(options: ApiClientOptions): WithinkApiClient {
       const { saved, rejected } = await saveEntries([payload]);
       const rejection = rejected.find((item) => item.date === payload.date);
       if (rejection) {
-        throw new SyncRejectedError(rejection.date, rejection.reason);
+        throw new SyncRejectedError(
+          rejection.date,
+          rejection.reason,
+          rejection.code,
+          rejection.serverRev,
+        );
       }
       const result = saved.find((item) => item.date === payload.date);
       if (!result) {
@@ -198,21 +194,6 @@ export function createApiClient(options: ApiClientOptions): WithinkApiClient {
         method: "POST",
         body: JSON.stringify({ action: "move-entry", date, notebookId }),
       });
-    },
-
-    async getLockSettings() {
-      return await request<LockSettingsView>("/api/settings/lock");
-    },
-
-    async saveLockSettings(input) {
-      await request("/api/settings/lock", {
-        method: "POST",
-        body: JSON.stringify(input),
-      });
-    },
-
-    async requestPasscodeResetEmail() {
-      await request("/api/settings/lock/reset-email", { method: "POST" });
     },
 
     async getEncryptionSettings() {

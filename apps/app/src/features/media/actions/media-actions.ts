@@ -10,7 +10,6 @@ import { getRequestSession } from "@/lib/request-cache";
 import { handleError } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { EntryModel } from "@/features/journal/repositories/entry-model";
-import { LockService } from "@/features/lock/services/lock-service";
 
 import {
   getMediaLibraryAndStats,
@@ -33,11 +32,6 @@ export async function getMediaLibraryAndStatsAction(): Promise<{
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const data = await getMediaLibraryAndStats(session.user.id);
@@ -63,11 +57,6 @@ export async function deleteMediaFileAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     // Safety check — strict prefix match against the caller's own namespaces
@@ -110,11 +99,6 @@ export async function findEntryForMediaAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     // Each call decrypts up to 200 entries — throttle per user so the

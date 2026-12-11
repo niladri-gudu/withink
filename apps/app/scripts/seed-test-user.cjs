@@ -5,8 +5,8 @@
 //
 // Replicates the app's exact data formats:
 //   - Better Auth user/account docs (scrypt hash, ISO timestamps)
-//   - clientencryptionsettings (PBKDF2 100k + AES-256-GCM "iv:ciphertextHex")
-//   - locksettings (pbkdf2 passcode hash; lock left disabled so no PIN needed)
+//   - clientencryptionsettings (PBKDF2 100k + AES-256-GCM "iv:ciphertextHex",
+//     including the bound master-key proof)
 //   - entries (per-field AES-256-GCM, WebCrypto-compatible format)
 //
 // Usage: node scripts/seed-test-user.cjs
@@ -90,7 +90,6 @@ async function main() {
     await db.collection("session").deleteMany({
       $or: [{ userId: oldId }, { userId: idStr }],
     });
-    await db.collection("locksettings").deleteOne({ userId: idStr });
     await db
       .collection("clientencryptionsettings")
       .deleteOne({ userId: idStr });
@@ -144,27 +143,14 @@ async function main() {
     isClientEncrypted: true,
     encryptionSalt: salt,
     verificationCiphertext,
+    // Bound at seed time so privileged ZK operations verify on the Diary
+    // Password path.
+    masterKeyProofHash: hashUnlockProof(masterKeyHex),
     createdAt: now,
     updatedAt: now,
   });
 
-  // 3. Lock settings: passcode hash present (so the app knows a PIN exists and
-  //    never shows the first-launch setup prompt), but the lock is disabled so
-  //    the test user just unlocks with the Diary Password and no PIN. The
-  //    unlock proof hash is bound so strict unlock verification passes.
-  await db.collection("locksettings").insertOne({
-    _id: id(),
-    userId: userIdStr,
-    isLockEnabled: false,
-    passcodeHash: hashPasscode("1234"),
-    autoLockTimeout: 300,
-    lockOnTabHide: false,
-    unlockProofHash: hashUnlockProof(masterKeyHex),
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  // 4. Entries: 120 consecutive days ending today, all encrypted with the master key.
+  // 3. Entries: 120 consecutive days ending today, all encrypted with the master key.
   const masterKey = Buffer.from(masterKeyHex, "hex");
   const entries = [];
   const today = new Date();
@@ -202,7 +188,7 @@ async function main() {
   );
   console.log(`  encryption salt   : ${salt}`);
   console.log(`  master key        : ${masterKeyHex.slice(0, 12)}...`);
-  console.log(`  lock enabled      : false (unlock with Diary Password only)`);
+  console.log(`  unlock            : Diary Password only`);
 
   await client.close();
 }

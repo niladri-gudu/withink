@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { ApiError } from '@withink/api-client';
-import type { LockSettingsView, MobileBootstrap } from '@withink/contracts';
+import type { MobileBootstrap } from '@withink/contracts';
 import type { LocalProfile, NotebookSummary, ResolvedPlan } from '@withink/core';
 import type { CachedEntryMetadata } from '@withink/core/timeline';
 
@@ -10,7 +10,6 @@ import { authClient } from '@/lib/auth-client';
 import {
   decryptText,
   deriveKeyFromPassword,
-  deriveUnlockProofHex,
   importKeyFromHex,
   type MasterKey,
 } from '@/lib/crypto';
@@ -24,10 +23,11 @@ import {
   type BiometricAvailability,
 } from '@/lib/key-store';
 import { mobileLocalStore } from '@/lib/local-store';
+import { releaseMobileMemoryInstrument } from '@/lib/memory-index';
+import { assertNoUnsyncedEdits } from '@/lib/sign-out-guard';
 import { clearMasterKey, setMasterKey } from '@/lib/master-key';
 import { buildLocalProfile } from '@/lib/profile';
 import { unregisterPushToken } from '@/lib/push';
-import { clearUnlockToken, setUnlockToken } from '@/lib/session-state';
 
 export type SyncState = 'idle' | 'syncing' | 'offline';
 
@@ -43,7 +43,6 @@ interface DiaryContextValue {
 
   masterKey: MasterKey | null;
   legacyAccount: boolean;
-  lockPrefs: LockSettingsView | null;
 
   entries: CachedEntryMetadata[];
   pending: number;
@@ -72,7 +71,12 @@ interface DiaryContextValue {
   disableBiometrics: () => Promise<void>;
 
   lock: () => void;
-  signOut: () => Promise<void>;
+  /**
+   * Signs out. Refuses (throws) while unsynced edits remain so they are never
+   * silently discarded; `force` is only for cleanup after the account (and the
+   * server-side data) has already been deleted.
+   */
+  signOut: (options?: { force?: boolean }) => Promise<void>;
 }
 
 const DiaryContext = React.createContext<DiaryContextValue | null>(null);
@@ -94,7 +98,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
   const [bootstrap, setBootstrap] = React.useState<MobileBootstrap | null>(null);
   const [bootstrapError, setBootstrapError] = React.useState<string | null>(null);
   const [masterKey, setMasterKeyState] = React.useState<MasterKey | null>(null);
-  const [lockPrefs, setLockPrefs] = React.useState<LockSettingsView | null>(null);
   const [entries, setEntries] = React.useState<CachedEntryMetadata[]>([]);
   const [pending, setPending] = React.useState(0);
   const [notebooks, setNotebooks] = React.useState<NotebookSummary[]>([]);
@@ -111,15 +114,10 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
 
   const keyRef = React.useRef<MasterKey | null>(null);
   const lastSyncAttemptRef = React.useRef(0);
-  const backgroundedAtRef = React.useRef<number | null>(null);
-  const lockPrefsRef = React.useRef<LockSettingsView | null>(null);
 
   React.useEffect(() => {
     keyRef.current = masterKey;
   }, [masterKey]);
-  React.useEffect(() => {
-    lockPrefsRef.current = lockPrefs;
-  }, [lockPrefs]);
 
   const bumpRevision = React.useCallback(() => {
     setRevision((value) => value + 1);
@@ -216,12 +214,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
       setBootstrap(nextBootstrap);
       setPlan(nextPlan);
       await persistProfile(nextBootstrap, nextPlan);
-      try {
-        const settings = await api.getLockSettings();
-        setLockPrefs(settings);
-      } catch {
-        setLockPrefs(null);
-      }
     } catch (error) {
       setBootstrapError(describeError(error));
     }
@@ -290,9 +282,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
         passwordKey,
       );
       const key = await importKeyFromHex(masterKeyHex);
-      const proof = await deriveUnlockProofHex(key);
-      const result = await createDiaryClient().unlock(proof);
-      setUnlockToken(result.token);
       await finishUnlock(key);
     },
     [bootstrap, finishUnlock],
@@ -300,15 +289,11 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Adopts a master key the device just created during an in-app legacy
-   * migration: binds the unlock token and loads the freshly encrypted journal.
-   * (`unlockWithPassword` cannot be used here — its bootstrap predates the
-   * enable call.)
+   * migration and loads the freshly encrypted journal. (`unlockWithPassword`
+   * cannot be used here — its bootstrap predates the enable call.)
    */
   const completeMigration = React.useCallback(
     async (key: MasterKey) => {
-      const proof = await deriveUnlockProofHex(key);
-      const result = await createDiaryClient().unlock(proof);
-      setUnlockToken(result.token);
       await finishUnlock(key);
     },
     [finishUnlock],
@@ -316,9 +301,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
 
   const unlockWithBiometrics = React.useCallback(async () => {
     const key = await loadBiometricKey();
-    const proof = await deriveUnlockProofHex(key);
-    const result = await createDiaryClient().unlock(proof);
-    setUnlockToken(result.token);
     await finishUnlock(key);
   }, [finishUnlock]);
 
@@ -335,14 +317,27 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const lock = React.useCallback(() => {
+    // Drop the decrypted corpus and block any in-flight index flush before the
+    // key leaves memory.
+    releaseMobileMemoryInstrument();
     clearMasterKey();
-    clearUnlockToken();
     setMasterKeyState(null);
     setSyncState('idle');
   }, []);
 
-  const signOut = React.useCallback(async () => {
-    clearUnlockToken();
+  const signOut = React.useCallback(async (options?: { force?: boolean }) => {
+    // Never destroy edits that have not reached the cloud. Web blocks sign-out
+    // on failed/conflicted flushes; mirror that here instead of clearing the
+    // SQLite cache (and its encrypted sync queue) unconditionally.
+    if (!options?.force) {
+      await assertNoUnsyncedEdits({
+        readQueue: () => mobileLocalStore.getAllSyncItems(),
+        key: keyRef.current,
+        flush: (key) => diaryCache.flushQueue(key),
+      });
+    }
+
+    releaseMobileMemoryInstrument();
     clearMasterKey();
     await clearBiometricKey();
     setMasterKeyState(null);
@@ -361,45 +356,10 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
     await authClient.signOut();
   }, []);
 
-  // The unlock token is short-lived; media/export/uploads still need it. Renew
-  // it from the in-memory master key while the diary stays unlocked.
-  React.useEffect(() => {
-    if (!masterKey) return;
-    const renew = async () => {
-      try {
-        const proof = await deriveUnlockProofHex(masterKey);
-        const result = await createDiaryClient().unlock(proof);
-        setUnlockToken(result.token);
-      } catch {
-        // A renewal failure leaves the previous token in place; the next tick
-        // (or a manual unlock) tries again.
-      }
-    };
-    const timer = setInterval(() => void renew(), 10 * 60 * 1000);
-    return () => clearInterval(timer);
-  }, [masterKey]);
-
-  // Lock the in-memory key according to the web-equivalent lock settings.
+  // Sync when the app returns to the foreground after a while.
   React.useEffect(() => {
     function handle(next: AppStateStatus) {
-      const settings = lockPrefsRef.current;
-      if (next === 'background' || next === 'inactive') {
-        if (next === 'background') backgroundedAtRef.current = Date.now();
-        if (settings?.lockOnTabHide && keyRef.current) lock();
-        return;
-      }
       if (next !== 'active') return;
-      const backgroundedAt = backgroundedAtRef.current;
-      backgroundedAtRef.current = null;
-      if (
-        settings?.isLockEnabled &&
-        backgroundedAt !== null &&
-        (settings.autoLockTimeout === 0 ||
-          Date.now() - backgroundedAt > settings.autoLockTimeout * 1000)
-      ) {
-        lock();
-        return;
-      }
       if (
         keyRef.current &&
         Date.now() - lastSyncAttemptRef.current > FOREGROUND_SYNC_MS
@@ -409,7 +369,7 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
     }
     const subscription = AppState.addEventListener('change', handle);
     return () => subscription.remove();
-  }, [lock, syncNow]);
+  }, [syncNow]);
 
   const value = React.useMemo<DiaryContextValue>(
     () => ({
@@ -422,7 +382,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
       legacyAccount: Boolean(
         bootstrap && !bootstrap.encryption.isClientEncrypted,
       ),
-      lockPrefs,
       entries,
       pending,
       notebooks,
@@ -455,7 +414,6 @@ export function DiaryProvider({ children }: { children: React.ReactNode }) {
       bootstrapError,
       reloadBootstrap,
       masterKey,
-      lockPrefs,
       entries,
       pending,
       notebooks,

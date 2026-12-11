@@ -18,6 +18,8 @@ import {
 
 interface FlashbackViewLocalProps {
   localToday: string;
+  /** A ?date= deep link from a flashback's Previous-day control. */
+  initialDate?: string | null;
 }
 
 /**
@@ -25,7 +27,10 @@ interface FlashbackViewLocalProps {
  * the decrypted timeline (anniversary-first, then a daily-stable archive pick)
  * and reads the rich document from IndexedDB. No server read, works offline.
  */
-export function FlashbackViewLocal({ localToday }: FlashbackViewLocalProps) {
+export function FlashbackViewLocal({
+  localToday,
+  initialDate = null,
+}: FlashbackViewLocalProps) {
   const { masterKey } = useEncryption();
   const local = useLocalJournal(localToday);
 
@@ -38,15 +43,23 @@ export function FlashbackViewLocal({ localToday }: FlashbackViewLocalProps) {
   // memory is always a different one (when one exists).
   const [seed] = React.useState(() => readLocalFlashbackHistory());
   const [extra, setExtra] = React.useState<string[]>([]);
-  const excluded = React.useMemo(
-    () => [...extra, ...seed],
-    [extra, seed],
-  );
+  const excluded = React.useMemo(() => [...extra, ...seed], [extra, seed]);
 
-  const { pick } = React.useMemo(
+  const selection = React.useMemo(
     () => selectLocalFlashback(dates, localToday, excluded),
     [dates, localToday, excluded],
   );
+
+  // A deep link wins when that date actually exists locally; otherwise fall
+  // back to the normal anniversary-first selection.
+  const requestedPick = React.useMemo(
+    () =>
+      initialDate && dates.includes(initialDate)
+        ? { date: initialDate, label: "A day you chose to revisit" }
+        : null,
+    [initialDate, dates],
+  );
+  const pick = requestedPick ?? selection.pick;
 
   // Rotate the device-local history after render, never during.
   React.useEffect(() => {
@@ -112,6 +125,7 @@ export function FlashbackViewLocal({ localToday }: FlashbackViewLocalProps) {
       localToday={localToday}
       loading={loading}
       onRefresh={handleRefresh}
+      knownDates={dates}
     />
   );
 }

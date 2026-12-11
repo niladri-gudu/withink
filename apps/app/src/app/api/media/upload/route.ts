@@ -7,15 +7,16 @@ import { z } from "zod";
 import { env } from "@/config/env";
 import { mediaUrlForKey } from "@/lib/media-url";
 import { r2 } from "@/lib/r2";
-import { listAllObjects } from "@/lib/r2-list";
-import { getCachedValue, redis, setCachedValue } from "@/lib/redis";
 import { getRequestSession } from "@/lib/request-cache";
+import {
+  releaseStorageBytes,
+  reserveStorageBytes,
+} from "@/lib/storage-quota";
 import { apiError } from "@/server/api-error";
 import { logger } from "@/server/logger";
 import { rateLimit } from "@/server/rate-limit";
 import { BodyTooLargeError, readJsonBody } from "@/server/request-body";
 import { EntitlementsService } from "@/features/billing/services/entitlements-service";
-import { LockService } from "@/features/lock/services/lock-service";
 
 const ALLOWED_TYPES = [
   "image/jpeg",
@@ -49,47 +50,6 @@ const uploadSchema = z.object({
   folder: z.string().optional(),
 });
 
-// Best-effort per-user usage tracking in Redis so the storage quota is
-// enforced server-side. The counter self-heals: it expires after a short TTL
-// and re-seeds from the real R2 listing on the next upload.
-const USED_CACHE_TTL_SECONDS = 300;
-
-/** Every namespace an authenticated user can write to. */
-function userStoragePrefixes(userId: string): string[] {
-  const envPrefix = env.IS_PROD ? "" : "dev-";
-  return [
-    `${envPrefix}journal/${userId}/`,
-    `${envPrefix}avatars/${userId}/`,
-    `${envPrefix}system/${userId}/`,
-  ];
-}
-
-async function getCurrentUsageBytes(userId: string): Promise<number> {
-  const cached = await getCachedValue<number>(`media:used:${userId}`);
-  if (typeof cached === "number") return cached;
-
-  const objects = (
-    await Promise.all(
-      userStoragePrefixes(userId).map((prefix) =>
-        listAllObjects(env.R2_BUCKET_NAME, prefix),
-      ),
-    )
-  ).flat();
-  const total = objects.reduce((acc, obj) => acc + obj.size, 0);
-  await setCachedValue(`media:used:${userId}`, total, USED_CACHE_TTL_SECONDS);
-  return total;
-}
-
-async function recordUsageBytes(userId: string, size: number): Promise<void> {
-  if (!redis) return;
-  try {
-    await redis.incrby(`media:used:${userId}`, size);
-    await redis.expire(`media:used:${userId}`, USED_CACHE_TTL_SECONDS);
-  } catch {
-    // Usage tracking is best-effort; never block an upload on it.
-  }
-}
-
 export async function POST(req: NextRequest) {
   try {
     const session = await getRequestSession();
@@ -107,11 +67,6 @@ export async function POST(req: NextRequest) {
         "RATE_LIMITED",
         "Too many uploads. Please try again later.",
       );
-    }
-
-    const unlocked = await LockService.isRequestUnlocked(session.user.id);
-    if (!unlocked) {
-      return apiError("LOCKED", "Locked");
     }
 
     let body: unknown;
@@ -165,27 +120,33 @@ export async function POST(req: NextRequest) {
     // Enforce the plan's storage quota server-side (the client-side bar is
     // display only). Every folder a user can write to counts: otherwise a
     // caller could switch `folder` to "avatar"/"feedback" and store unbounded
-    // data outside the counter. The structured 507 payload lets the client
-    // open the upgrade dialog instead of showing a generic error.
+    // data outside the counter. The reservation is atomic, so parallel
+    // presigns cannot each slip under the same stale usage reading. The
+    // structured 507 payload lets the client open the upgrade dialog.
     try {
       const { mediaStorageBytes } = await EntitlementsService.getEntitlements(
         session.user.id,
       );
-      const used = await getCurrentUsageBytes(session.user.id);
-      if (used + size > mediaStorageBytes) {
+      const reservation = await reserveStorageBytes(
+        session.user.id,
+        size,
+        mediaStorageBytes,
+      );
+      if (!reservation.success) {
         return NextResponse.json(
           {
             error: "Storage quota exceeded. Delete some files first.",
             code: "storage_quota_exceeded",
-            limitBytes: mediaStorageBytes,
-            usedBytes: used,
+            limitBytes: reservation.limitBytes,
+            usedBytes: reservation.usedBytes,
           },
           { status: 507 },
         );
       }
     } catch (e) {
       // Fail closed: if we cannot establish the user's real usage, do not
-      // authorize another object write.
+      // authorize another object write. A missing backend is an outage, not
+      // a missing limit.
       logger.warn(
         "Could not verify storage quota before upload",
         undefined,
@@ -196,7 +157,6 @@ export async function POST(req: NextRequest) {
         { status: 503 },
       );
     }
-    void recordUsageBytes(session.user.id, size);
 
     const isProduction = env.IS_PROD;
     const envPrefix = isProduction ? "" : "dev-";
@@ -222,7 +182,22 @@ export async function POST(req: NextRequest) {
     // A tight window breaks on slow networks and on clients whose clock
     // drifts from the storage provider; the key is a random UUID scoped to
     // this user's prefix, so an hour is safe and matches common practice.
-    const presignedUrl = await getSignedUrl(r2, command, { expiresIn: 3600 });
+    //
+    // `content-length` is signed so the storage provider rejects any PUT whose
+    // actual byte count differs from the declared `size` we charged for. This
+    // is what makes the client-declared size trustworthy: a forged small
+    // declaration cannot carry a larger object past the quota.
+    let presignedUrl: string;
+    try {
+      presignedUrl = await getSignedUrl(r2, command, {
+        expiresIn: 3600,
+        signableHeaders: new Set(["content-length"]),
+      });
+    } catch (error) {
+      // The reservation will never become an object; return the bytes.
+      await releaseStorageBytes(session.user.id, size);
+      throw error;
+    }
     // Private folders get a stable authenticated URL; only feedback/system
     // attachments remain on the public bucket (the owner reads those outside
     // the submitter's session).

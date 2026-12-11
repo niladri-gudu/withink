@@ -13,6 +13,11 @@ build/
 
 # testing
 coverage/
+# Playwright E2E artifacts
+apps/app/test-results/
+apps/app/playwright-report/
+apps/app/blob-report/
+apps/app/playwright/.cache/
 
 # misc
 .DS_Store

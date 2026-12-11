@@ -2,11 +2,7 @@
 
 import * as React from "react";
 
-import type {
-  EncryptionSettings,
-  LocalUserHint,
-  LockSettings,
-} from "@withink/core";
+import type { EncryptionSettings, LocalUserHint } from "@withink/core";
 
 import { seedLocalProfile, setZkHintCookie } from "./local-profile";
 
@@ -14,7 +10,6 @@ interface ProfileSeederProps {
   accountId: string | null;
   user: LocalUserHint | null;
   encryption: EncryptionSettings;
-  lock: LockSettings;
 }
 
 /**
@@ -26,15 +21,37 @@ export function ProfileSeeder({
   accountId,
   user,
   encryption,
-  lock,
 }: ProfileSeederProps) {
   React.useEffect(() => {
-    void seedLocalProfile({ accountId, user, encryption, lock }).then(() => {
+    void seedLocalProfile({ accountId, user, encryption }).then(() => {
       if (encryption.isClientEncrypted && accountId) {
         setZkHintCookie(accountId);
+        // The service worker keys its offline shell cache by account id.
+        // Browsers may hide the Cookie header from FetchEvent, so announce it.
+        if ("serviceWorker" in navigator) {
+          void navigator.serviceWorker.ready
+            .then((registration) =>
+              registration.active?.postMessage({
+                type: "SET_ACTIVE_ACCOUNT",
+                accountId,
+              }),
+            )
+            .catch(() => {});
+        }
+      } else if ("serviceWorker" in navigator) {
+        // A legacy account's server HTML may contain plaintext; never leave a
+        // zero-knowledge shell cache armed for it.
+        void navigator.serviceWorker.ready
+          .then((registration) =>
+            registration.active?.postMessage({
+              type: "SET_ACTIVE_ACCOUNT",
+              accountId: null,
+            }),
+          )
+          .catch(() => {});
       }
     });
-  }, [accountId, user, encryption, lock]);
+  }, [accountId, user, encryption]);
 
   return null;
 }

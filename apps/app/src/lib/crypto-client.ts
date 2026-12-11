@@ -28,6 +28,95 @@ export function generateRandomSalt(): string {
   return bytesToHex(bytes);
 }
 
+// ---------------------------------------------------------------------------
+// Recovery key
+//
+// A one-time recovery code that lets the user unwrap the master key if they
+// forget their Diary Password. It is high-entropy (160 bits), so it can be
+// hashed with a fast KDF (HKDF) instead of a slow password KDF. The server
+// receives only the wrapped master key and a hash of the code — never the code
+// itself — so possession of the code is still required to decrypt.
+// ---------------------------------------------------------------------------
+
+const RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+// 20 random bytes = 160 bits = exactly 32 base32 characters.
+const RECOVERY_BYTES = 20;
+const RECOVERY_CODE_LENGTH = 32;
+
+function base32Encode(bytes: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += RECOVERY_ALPHABET[(value >>> (bits - 5)) & 31]!;
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += RECOVERY_ALPHABET[(value << (5 - bits)) & 31]!;
+  return out;
+}
+
+/** Canonical form: uppercase A–Z/2–7 only, so input is format-insensitive. */
+export function normalizeRecoveryCode(code: string): string {
+  return code.toUpperCase().replace(/[^A-Z2-7]/g, "");
+}
+
+export function isValidRecoveryCode(code: string): boolean {
+  return normalizeRecoveryCode(code).length === RECOVERY_CODE_LENGTH;
+}
+
+/** Generates a fresh recovery code, grouped for human transcription. */
+export function generateRecoveryCode(): string {
+  const bytes = new Uint8Array(RECOVERY_BYTES);
+  globalThis.crypto.getRandomValues(bytes);
+  return base32Encode(bytes).match(/.{1,4}/g)!.join("-");
+}
+
+/** Derives the AES-GCM key that wraps/unwraps the master key. */
+export async function deriveRecoveryKey(
+  code: string,
+  saltHex: string,
+): Promise<CryptoKey> {
+  const normalized = normalizeRecoveryCode(code);
+  if (normalized.length !== RECOVERY_CODE_LENGTH) {
+    throw new Error("Invalid recovery code");
+  }
+
+  const baseKey = await globalThis.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(normalized) as unknown as BufferSource,
+    { name: "HKDF" },
+    false,
+    ["deriveKey"],
+  );
+
+  return await globalThis.crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: hexToBytes(saltHex) as unknown as BufferSource,
+      info: encoder.encode("withink-recovery-key-v1"),
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    true,
+    ["encrypt", "decrypt"],
+  );
+}
+
+/** SHA-256 of the canonical code. Stored server-side to authenticate resets. */
+export async function hashRecoveryCode(code: string): Promise<string> {
+  const normalized = normalizeRecoveryCode(code);
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(normalized) as unknown as BufferSource,
+  );
+  return bytesToHex(new Uint8Array(digest));
+}
+
 // Helper: Generate a secure random 32-byte Master Key
 export async function generateMasterKey(): Promise<CryptoKey> {
   return await globalThis.crypto.subtle.generateKey(

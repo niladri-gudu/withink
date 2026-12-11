@@ -10,6 +10,8 @@ import { r2 } from "@/lib/r2";
 import { listAllObjects } from "@/lib/r2-list";
 import { redis } from "@/lib/redis";
 import { getRequestSession } from "@/lib/request-cache";
+import { verifyLoginPassword } from "@/lib/verify-login-password";
+import { recordAccountDeletion } from "@/server/deletion-log";
 import { handleError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { rateLimit } from "@/server/rate-limit";
@@ -17,11 +19,13 @@ import { BillingAccountModel } from "@/features/billing/repositories/billing-acc
 import { DodoService } from "@/features/billing/services/dodo-service";
 import { ClientEncryptionSettingsModel } from "@/features/encryption/repositories/encryption-settings-model";
 import { FeedbackModel } from "@/features/feedback/repositories/feedback-model";
-import { LetterModel } from "@/features/letters/repositories/letter-model";
 import { EntryModel } from "@/features/journal/repositories/entry-model";
 import { EntryRepository } from "@/features/journal/repositories/entry-repository";
-import { LockSettingsModel } from "@/features/lock/repositories/lock-model";
-import { LockService } from "@/features/lock/services/lock-service";
+import { LetterModel } from "@/features/letters/repositories/letter-model";
+import { NotebookModel } from "@/features/notebooks/repositories/notebook-model";
+import { ExpoPushTokenModel } from "@/features/notifications/repositories/expo-push-token-model";
+import { NotificationSettingsModel } from "@/features/notifications/repositories/notification-settings-model";
+import { PushSubscriptionModel } from "@/features/notifications/repositories/push-subscription-model";
 
 const isProduction = env.IS_PROD;
 const envPrefix = isProduction ? "" : "dev-";
@@ -69,14 +73,16 @@ export async function deleteAccountAction(password?: string): Promise<{
           error: "Too many attempts. Try again in a few minutes.",
         };
       }
-      const verified = await LockService.verifyLoginPassword(
-        session.user.email,
-        password,
-      );
+      const verified = await verifyLoginPassword(session.user.email, password);
       if (!verified) {
         return { success: false, error: "Incorrect password" };
       }
     }
+
+    // 0a. Write-ahead the durable deletion event so a later restore cannot
+    //     resurrect this account. Best-effort and never fails the user's
+    //     deletion; if the log is unavailable recovery is reported PARTIAL.
+    await recordAccountDeletion(userId, new Date().toISOString());
 
     // 0b. Stop billing before the record is erased. Best-effort: a deleted
     //     account must never keep charging, but a failed cancel must not
@@ -99,16 +105,23 @@ export async function deleteAccountAction(password?: string): Promise<{
     // 1. Delete all journal entries from MongoDB
     await (EntryModel as any).deleteMany({ userId });
 
-    // 1b. Purge remaining app collections tied to the user: lock settings
-    //     (passcode hash), client encryption settings (salt + verification
-    //     blob), letters to the future self, feedback records (email +
-    //     message text), and billing (customer + subscription ids).
+    // 1b. Purge remaining app collections tied to the user: client encryption
+    //     settings (salt + verification blob), letters to the future self,
+    //     feedback records (email + message text), and billing (customer +
+    //     subscription ids).
+    //
+    //     Notebook names are user-authored text and push rows carry device
+    //     tokens / endpoint keys / reminder times, so they are user data too:
+    //     leaving them behind would make "delete my account" incomplete.
     await Promise.all([
-      (LockSettingsModel as any).deleteMany({ userId }),
       (ClientEncryptionSettingsModel as any).deleteMany({ userId }),
       (FeedbackModel as any).deleteMany({ userId }),
       (LetterModel as any).deleteMany({ userId }),
       (BillingAccountModel as any).deleteMany({ userId }),
+      (NotebookModel as any).deleteMany({ userId }),
+      (ExpoPushTokenModel as any).deleteMany({ userId }),
+      (PushSubscriptionModel as any).deleteMany({ userId }),
+      (NotificationSettingsModel as any).deleteMany({ userId }),
     ]);
 
     // 2. Invalidate per-user caches in Redis. Short-TTL keys (insights,
@@ -118,8 +131,6 @@ export async function deleteAccountAction(password?: string): Promise<{
       try {
         await redis.del(
           `billing:${userId}:plan`,
-          `lock:${userId}:settings`,
-          `lock:reset:${userId}`,
           `encryption:${userId}:settings`,
           `media:used:${userId}`,
           `entries:${userId}:version`,

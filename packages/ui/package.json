@@ -91,7 +91,7 @@
     "@withink/eslint-config": "workspace:*",
     "@withink/typescript-config": "workspace:*",
     "eslint": "^9.17.0",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.4.6",
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:"

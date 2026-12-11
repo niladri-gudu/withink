@@ -7,12 +7,19 @@ import type {
 } from "@withink/core";
 import { SYNC_BULK_LIMIT } from "@withink/core";
 import type { Cipher } from "@withink/core/crypto";
-import { planSyncPull } from "@withink/core/sync-engine";
 import {
-  buildSearchText,
-  createSnippet,
-  type CachedEntryMetadata,
-} from "@withink/core/timeline";
+  normalizeEditorDocument,
+  parseEditorDocument,
+} from "@withink/core/document";
+import {
+  buildCachedMetadata,
+  decryptLocalTimeline,
+  encryptServerFields,
+  LOCAL_METADATA_VERSION,
+  purgeLocalEntry,
+} from "@withink/core/local-journal";
+import { planSyncPull } from "@withink/core/sync-engine";
+import type { CachedEntryMetadata } from "@withink/core/timeline";
 
 import type { MasterKey } from "./crypto";
 
@@ -33,8 +40,8 @@ import type { MasterKey } from "./crypto";
  * imports and runs under Vitest.
  */
 
-/** v3: notebookId (matches the web's metadata version). */
-export const METADATA_VERSION = 3;
+/** Shared with the web client so both write the same metadata schema. */
+export const METADATA_VERSION = LOCAL_METADATA_VERSION;
 
 export interface DiaryApi {
   getSyncList(): Promise<SyncListItem[]>;
@@ -55,6 +62,23 @@ export interface LocalDocument {
 
 interface QueuedEntry extends LocalDocument {
   wordCount: number;
+  /**
+   * Server revision this edit was based on. Captured when the edit is written
+   * locally so a push can be rejected if another device saved a newer copy.
+   * Absent for a brand-new entry (never synced) and for queue items written
+   * before this field existed (migration window: those retain legacy LWW).
+   */
+  baseRev?: number;
+}
+
+/** A queued edit the server refused because it was based on a stale revision. */
+export interface SyncConflictReport {
+  date: string;
+  code: "conflict" | "deleted";
+  /** Current server revision (present for `conflict`). */
+  serverRev?: number;
+  /** Human-readable server reason (never journal content). */
+  message: string;
 }
 
 export interface SaveEntryLocallyInput {
@@ -74,6 +98,8 @@ export interface FlushResult {
   pushed: number;
   failed: number;
   lastError: string | null;
+  /** Dates the server rejected as stale/deleted. Their local edits stay queued. */
+  conflicts: SyncConflictReport[];
 }
 
 export interface PullResult {
@@ -87,6 +113,7 @@ export interface SyncResult {
   fetched: number;
   pruned: number;
   lastError: string | null;
+  conflicts: SyncConflictReport[];
 }
 
 export interface DiaryCacheDeps {
@@ -102,34 +129,51 @@ function describeError(error: unknown): string {
   return "Sync failed.";
 }
 
-async function decryptOrEmpty(
-  crypto: DiaryCacheDeps["crypto"],
-  value: string,
-  key: MasterKey,
-): Promise<string> {
-  try {
-    return await crypto.decryptText(value, key);
-  } catch {
-    return "";
+/**
+ * Reads the typed conflict/deleted reason from a rejected push. The shared
+ * `SyncRejectedError` carries `code`/`serverRev`; older servers omit `code`,
+ * in which case the caller falls back to a generic failure (queue preserved).
+ */
+function conflictOf(error: unknown): SyncConflictReport | null {
+  if (!error || typeof error !== "object") return null;
+  const candidate = error as {
+    date?: unknown;
+    code?: unknown;
+    serverRev?: unknown;
+  };
+  if (candidate.code !== "conflict" && candidate.code !== "deleted") {
+    return null;
   }
+  if (typeof candidate.date !== "string") return null;
+  return {
+    date: candidate.date,
+    code: candidate.code,
+    ...(typeof candidate.serverRev === "number"
+      ? { serverRev: candidate.serverRev }
+      : {}),
+    message: describeError(error),
+  };
 }
 
 export function createDiaryCache(deps: DiaryCacheDeps) {
   const { store, api, crypto, now, localToday } = deps;
   let syncInFlight: Promise<SyncResult> | null = null;
+  // Dates with an unresolved revision conflict. The encrypted queue item is
+  // kept, but it is not re-pushed on every autosave until the user explicitly
+  // resolves it (which deletes the local item through `deleteLocalEntry`).
+  const conflictedDates = new Set<string>();
 
   async function encrypt(value: unknown, key: MasterKey): Promise<string> {
     return await crypto.encryptText(JSON.stringify(value), key);
   }
 
   async function saveLocalMetadata(
-    input: SaveEntryLocallyInput & { updatedAt: string },
+    input: SaveEntryLocallyInput & { updatedAt: string; rev?: number },
     key: MasterKey,
   ): Promise<CachedEntryMetadata> {
-    const payload: CachedEntryMetadata = {
+    const payload: CachedEntryMetadata = buildCachedMetadata({
       date: input.date,
-      title: input.title || "",
-      snippet: createSnippet(input.contentText),
+      title: input.title,
       contentText: input.contentText,
       wordCount: input.contentText.trim()
         ? input.contentText.trim().split(/\s+/).length
@@ -138,23 +182,28 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
       notebookId: input.notebookId,
       createdAt: input.createdAt,
       updatedAt: input.updatedAt,
-      v: METADATA_VERSION,
-      searchText: buildSearchText(
-        input.date,
-        input.title || "",
-        input.contentText,
-      ),
-    };
+    });
 
     await store.putMetadata(
       input.date,
       await encrypt(payload, key),
     );
-    await store.putSyncIndex({
+    // Persist the revision alongside the timestamp. When a caller does not
+    // supply one (older server without `rev`), keep the previously known
+    // revision rather than erasing the concurrency token.
+    let rev = input.rev;
+    if (typeof rev !== "number") {
+      rev = (await store.getSyncIndex()).find(
+        (record) => record.date === input.date,
+      )?.rev;
+    }
+    const indexRecord = {
       date: input.date,
       updatedAt: input.updatedAt,
       v: METADATA_VERSION,
-    });
+      ...(typeof rev === "number" ? { rev } : {}),
+    };
+    await store.putSyncIndex(indexRecord);
     return payload;
   }
 
@@ -168,6 +217,9 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
     key: MasterKey,
   ): Promise<CachedEntryMetadata> {
     const updatedAt = input.updatedAt ?? new Date(now()).toISOString();
+    // Never persist `{}` (or a non-document): empty payloads become the
+    // canonical mountable document, matching the web write path.
+    const contentJson = normalizeEditorDocument(input.contentJson);
 
     const document: LocalDocument = {
       date: input.date,
@@ -175,16 +227,27 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
       mood: input.mood,
       contentHtml: input.contentHtml,
       contentText: input.contentText,
-      contentJson: input.contentJson,
+      contentJson,
       notebookId: input.notebookId,
     };
     await store.putDocument(input.date, await encrypt(document, key));
 
-    const metadata = await saveLocalMetadata({ ...input, updatedAt }, key);
+    // Capture the revision this edit is based on BEFORE the write, so a later
+    // push cannot silently overwrite a newer server copy. Absent for a brand
+    // new entry that has never been pulled.
+    const baseRev = (await store.getSyncIndex()).find(
+      (record) => record.date === input.date,
+    )?.rev;
+
+    const metadata = await saveLocalMetadata(
+      { ...input, updatedAt, rev: baseRev },
+      key,
+    );
 
     const queued: QueuedEntry = {
       ...document,
       wordCount: metadata.wordCount,
+      ...(typeof baseRev === "number" ? { baseRev } : {}),
     };
     await store.putSyncItem(input.date, await encrypt(queued, key));
     return metadata;
@@ -192,17 +255,32 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
 
   async function getLocalTimeline(key: MasterKey): Promise<CachedEntryMetadata[]> {
     const rows = await store.getAllMetadata();
-    const entries: CachedEntryMetadata[] = [];
-    for (const row of rows) {
+    // Dates whose stored row could not be decoded. Only these lose their
+    // sync-index row: a date missing from a failed read must not be treated as
+    // corrupt, or a transient storage error would force a full re-fetch.
+    const unreadable = new Set<string>();
+    // Shared decode: the reserved memory-index row is skipped before decrypt,
+    // undecryptable rows are skipped, and only metadata-shaped rows survive.
+    const timeline = await decryptLocalTimeline(rows, crypto, key, {
+      onSkip: (rowKey, err) => {
+        unreadable.add(rowKey);
+        console.error(`Failed to decrypt cached entry for ${rowKey}:`, err);
+      },
+    });
+
+    // Self-heal (web parity): a row that exists but cannot be decoded must not
+    // keep its sync-index timestamp, or the next pull would trust it and never
+    // re-fetch. Best-effort — never let this break a readable timeline.
+    if (unreadable.size > 0) {
       try {
-        entries.push(
-          JSON.parse(await crypto.decryptText(row.value, key)) as CachedEntryMetadata,
+        await Promise.all(
+          [...unreadable].map((date) => store.deleteSyncIndex(date)),
         );
       } catch (err) {
-        console.error(`Failed to decrypt cached entry for ${row.key}:`, err);
+        console.error("Failed to reconcile the local sync index:", err);
       }
     }
-    return entries.sort((a, b) => b.date.localeCompare(a.date));
+    return timeline;
   }
 
   async function getLocalMetadata(
@@ -234,12 +312,8 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
   }
 
   async function deleteLocalEntry(date: string): Promise<void> {
-    await Promise.all([
-      store.deleteMetadata(date),
-      store.deleteDocument(date),
-      store.deleteSyncItem(date),
-      store.deleteSyncIndex(date),
-    ]);
+    conflictedDates.delete(date);
+    await purgeLocalEntry(store, date);
   }
 
   /**
@@ -252,36 +326,50 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
     let pushed = 0;
     let failed = 0;
     let lastError: string | null = null;
+    const conflicts: SyncConflictReport[] = [];
 
     for (const item of items) {
+      // An unresolved conflict keeps its encrypted queue item but is not
+      // re-pushed until the user resolves it. Re-pushing would keep hitting
+      // the same rejection and could never overwrite the newer server copy.
+      if (conflictedDates.has(item.key)) continue;
       try {
         const queued = JSON.parse(
           await crypto.decryptText(item.value, key),
         ) as QueuedEntry;
 
-        // Re-encrypt each field with the server-facing format (fresh IVs).
-        const [title, contentHtml, contentText, contentJson] = await Promise.all([
-          crypto.encryptText(queued.title, key),
-          crypto.encryptText(queued.contentHtml, key),
-          crypto.encryptText(queued.contentText, key),
-          crypto.encryptText(JSON.stringify(queued.contentJson), key),
-        ]);
+        // Re-encrypt into the shared server-facing representation.
+        const serverFields = await encryptServerFields(
+          {
+            title: queued.title,
+            contentHtml: queued.contentHtml,
+            contentText: queued.contentText,
+            contentJson: queued.contentJson,
+          },
+          crypto,
+          key,
+        );
 
         const result = await api.saveEntry({
           date: queued.date,
-          title,
-          contentHtml,
-          contentText,
-          contentJson,
+          title: serverFields.title,
+          contentHtml: serverFields.contentHtml,
+          contentText: serverFields.contentText,
+          contentJson: serverFields.contentJson,
           wordCount: queued.wordCount,
           mood: queued.mood,
           notebookId: queued.notebookId,
+          // Echo the revision the edit was created against. The server rejects
+          // a stale push instead of silently clobbering a newer revision.
+          baseRev:
+            typeof queued.baseRev === "number" ? queued.baseRev : undefined,
           today: localToday(),
         });
 
         const current = await store.getSyncItem(item.key);
         if (!current || current === item.value) {
           await store.deleteSyncItem(queued.date);
+          conflictedDates.delete(item.key);
           const existing = await getLocalMetadata(queued.date, key);
           await saveLocalMetadata(
             {
@@ -294,35 +382,84 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
               notebookId: result.notebookId ?? undefined,
               createdAt: existing?.createdAt,
               updatedAt: result.updatedAt,
+              rev: result.rev,
             },
             key,
           );
           pushed++;
         }
       } catch (err) {
+        const conflict = conflictOf(err);
+        if (conflict) {
+          // Both versions survive: the local encrypted edit stays queued and
+          // the caller surfaces the typed reason for explicit resolution.
+          conflictedDates.add(item.key);
+          conflicts.push(conflict);
+          lastError = conflict.message;
+          failed++;
+          console.error(
+            `Sync conflict for ${item.key} (${conflict.code}); local edit preserved.`,
+          );
+          continue;
+        }
         failed++;
         lastError = describeError(err);
         console.error(`Failed to flush queued entry ${item.key}:`, err);
       }
     }
 
-    return { pushed, failed, lastError };
+    return { pushed, failed, lastError, conflicts };
   }
 
   async function ingestEntry(
     entry: SyncEntryPayload,
     key: MasterKey,
   ): Promise<void> {
-    const title = await decryptOrEmpty(crypto, entry.title, key);
-    const contentText = await decryptOrEmpty(crypto, entry.contentText, key);
+    // Decrypt every field strictly. A partially-corrupt server row must FAIL
+    // ingestion (the pull records it as unsynced and retries) rather than
+    // overwrite a valid local copy with an empty document — the same rule the
+    // web adapter enforces.
+    const decryptField = async (
+      value: unknown,
+      label: string,
+    ): Promise<string> => {
+      if (value == null || value === "") return "";
+      // The injected cipher owns the format: it passes legacy plaintext
+      // through unchanged and throws on corrupt ciphertext.
+      try {
+        return await crypto.decryptText(String(value), key);
+      } catch (err) {
+        throw new Error(
+          `Could not decrypt ${label} for ${entry.date}; preserving local copy`,
+          { cause: err },
+        );
+      }
+    };
 
-    let contentHtml = "";
-    let contentJson: unknown = {};
-    try {
-      contentHtml = await crypto.decryptText(entry.contentHtml, key);
-      contentJson = JSON.parse(await crypto.decryptText(entry.contentJson, key));
-    } catch (err) {
-      console.error(`Failed to decrypt document fields for ${entry.date}:`, err);
+    const title = await decryptField(entry.title, "title");
+    const contentText = await decryptField(entry.contentText, "contentText");
+    const contentHtml = await decryptField(entry.contentHtml, "contentHtml");
+
+    let contentJson: unknown = normalizeEditorDocument({});
+    const rawContentJson = await decryptField(entry.contentJson, "contentJson");
+    if (rawContentJson) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawContentJson);
+      } catch (err) {
+        // Authenticated but not parseable as a document: corrupt, not empty.
+        throw new Error(
+          `Corrupt contentJson for ${entry.date}; preserving local copy`,
+          { cause: err },
+        );
+      }
+      const doc = parseEditorDocument(parsed);
+      if (doc.status === "corrupt") {
+        throw new Error(
+          `Corrupt contentJson for ${entry.date}; preserving local copy`,
+        );
+      }
+      contentJson = doc.doc;
     }
 
     // The user may have started editing while the fetch was in flight.
@@ -349,6 +486,7 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
         notebookId: entry.notebookId ?? undefined,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
+        rev: entry.rev,
       },
       key,
     );
@@ -416,6 +554,25 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
       }
     }
 
+    // Backfill the revision for entries whose content did not change (so they
+    // were not re-fetched) but whose local sync index predates `rev`. This is
+    // what lets an already-cached entry echo its current revision on the next
+    // edit instead of falling back to last-write-wins.
+    const toFetch = new Set(plan.fetchDates);
+    const localDates = new Set(localIndex.map((record) => record.date));
+    for (const entry of manifest) {
+      if (entry.deleted || pending.has(entry.date)) continue;
+      if (toFetch.has(entry.date)) continue;
+      if (typeof entry.rev !== "number") continue;
+      if (!localDates.has(entry.date)) continue;
+      await store.putSyncIndex({
+        date: entry.date,
+        updatedAt: entry.updatedAt,
+        v: METADATA_VERSION,
+        rev: entry.rev,
+      });
+    }
+
     return { fetched, pruned };
   }
 
@@ -456,6 +613,7 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
           fetched: 0,
           pruned: 0,
           lastError: flush.lastError ?? describeError(err),
+          conflicts: flush.conflicts,
         };
       }
       return {
@@ -463,6 +621,7 @@ export function createDiaryCache(deps: DiaryCacheDeps) {
         failed: flush.failed,
         ...pull,
         lastError: flush.lastError,
+        conflicts: flush.conflicts,
       };
     })();
     syncInFlight = run;

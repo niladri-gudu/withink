@@ -1,19 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { Card, CardContent } from "@withink/ui/card";
+import { useState } from "react";
 import { Select } from "@withink/ui/select";
-import { cn } from "@withink/utils";
-import {
-  Angry,
-  Calendar,
-  Frown,
-  Meh,
-  Smile,
-  SmilePlus,
-  Sparkles,
-  Type,
-} from "lucide-react";
+
+import { MOOD_LABELS } from "@/lib/moods";
 
 interface MonthlyStat {
   month: string;
@@ -28,219 +18,156 @@ interface MonthlyOverviewProps {
   monthlyOverview: Record<string, MonthlyStat>;
 }
 
-const moodConfig: Record<
-  number,
-  {
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    color: string;
-    bgColor: string;
-    barColor: string;
-  }
-> = {
-  1: {
-    label: "Angry",
-    icon: Angry,
-    color: "text-mood-1",
-    bgColor: "bg-mood-1-bg border-mood-1-border",
-    barColor: "bg-mood-1",
-  },
-  2: {
-    label: "Sad",
-    icon: Frown,
-    color: "text-mood-2",
-    bgColor: "bg-mood-2-bg border-mood-2-border",
-    barColor: "bg-mood-2",
-  },
-  3: {
-    label: "Neutral",
-    icon: Meh,
-    color: "text-mood-3",
-    bgColor: "bg-mood-3-bg border-mood-3-border",
-    barColor: "bg-mood-3",
-  },
-  4: {
-    label: "Happy",
-    icon: Smile,
-    color: "text-mood-4",
-    bgColor: "bg-mood-4-bg border-mood-4-border",
-    barColor: "bg-mood-4",
-  },
-  5: {
-    label: "Radiant",
-    icon: SmilePlus,
-    color: "text-mood-5",
-    bgColor: "bg-mood-5-bg border-mood-5-border",
-    barColor: "bg-mood-5",
-  },
-};
+/** Highest rating first: rating 5 (Radiant) down to rating 1 (Low). */
+const MOOD_LADDER = [...MOOD_LABELS]
+  .reverse()
+  .map((label, index) => ({ rating: 5 - index, label }));
 
-export function MonthlyOverview({ monthlyOverview }: MonthlyOverviewProps) {
-  // Sort months in descending order (latest first)
-  const months = Object.keys(monthlyOverview).sort().reverse();
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
-    const sorted = Object.keys(monthlyOverview).sort().reverse();
-    return sorted[0] || "";
+function formatMonthTitle(monthStr: string): string {
+  const [y, m] = monthStr.split("-").map(Number);
+  return new Date(y!, m! - 1, 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
   });
+}
+
+/** The month in review: three readings, then the month's mood composition. */
+export function MonthlyOverview({ monthlyOverview }: MonthlyOverviewProps) {
+  // Latest month first; the selector starts there.
+  const months = Object.keys(monthlyOverview).sort().reverse();
+  const [selectedMonth, setSelectedMonth] = useState<string>(
+    () => months[0] || "",
+  );
 
   if (months.length === 0) {
     return (
-      <Card className="border-border/60">
-        <CardContent className="flex items-center justify-center p-8 text-center">
-          <p className="text-muted-foreground text-sm">
-            No monthly statistics available.
-          </p>
-        </CardContent>
-      </Card>
+      <p className="text-body-small text-muted-foreground">
+        No months to review yet. Write for a day and this view fills in.
+      </p>
     );
   }
 
-  const stat = monthlyOverview[selectedMonth];
-  if (!stat) return null;
-
-  const formatMonthTitle = (monthStr: string) => {
-    const [y, m] = monthStr.split("-").map(Number);
-    const date = new Date(y!, m! - 1, 1);
-    return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  };
-
+  const stat =
+    monthlyOverview[selectedMonth] ?? monthlyOverview[months[0]!]!;
   const totalMoodsInMonth = Object.values(stat.moodDistribution).reduce(
     (sum, val) => sum + val,
     0,
   );
-
-  const getPercentage = (count: number) => {
-    if (totalMoodsInMonth === 0) return 0;
-    return Math.round((count / totalMoodsInMonth) * 100);
-  };
+  const percentage = (count: number) =>
+    totalMoodsInMonth === 0 ? 0 : Math.round((count / totalMoodsInMonth) * 100);
+  const monthTitle = formatMonthTitle(stat.month);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h4 className="text-foreground font-serif text-lg font-semibold tracking-tight">
-            Monthly review
-          </h4>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h2 className="text-h3 text-foreground">Month in review</h2>
           <p className="text-body-small text-muted-foreground">
-            Filter statistics by month to inspect localized habits
+            One month at a time, to see how a single stretch of days felt.
           </p>
         </div>
-
-        {/* Month selector — the one shared Select pattern */}
         <Select
-          value={selectedMonth}
+          value={stat.month}
           onChange={(e) => setSelectedMonth(e.target.value)}
           aria-label="Select month"
           className="sm:w-[200px]"
         >
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {formatMonthTitle(m)}
+          {months.map((month) => (
+            <option key={month} value={month}>
+              {formatMonthTitle(month)}
             </option>
           ))}
         </Select>
       </div>
 
-      {/* Grid of monthly metrics */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        {/* Entries written */}
-        <Card className="border-border/60 flex items-center gap-4 p-5">
-          <div className="bg-accent/10 border-accent/20 text-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
-            <Calendar className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-running-head text-muted-foreground/60">
-              Reflections
-            </p>
-            <p className="text-foreground font-serif text-2xl font-bold">
-              {stat.entryCount}
-            </p>
-            <p className="text-muted-foreground mt-0.5 font-serif text-[10px]">
-              days written
-            </p>
-          </div>
-        </Card>
+      <dl className="border-border grid grid-cols-3 border-y">
+        <Reading
+          label="Reflections"
+          value={`${stat.entryCount}`}
+          unit="days written"
+        />
+        <Reading
+          label="Words"
+          value={stat.totalWords.toLocaleString()}
+          unit={`${stat.averageWords.toLocaleString()} avg / entry`}
+          className="border-border/70 border-l"
+        />
+        <Reading
+          label="Avg mood"
+          value={stat.averageMood !== null ? `${stat.averageMood}` : "—"}
+          unit={totalMoodsInMonth > 0 ? `${totalMoodsInMonth} logged` : "none logged"}
+          className="border-border/70 border-l"
+        />
+      </dl>
 
-        {/* Words written */}
-        <Card className="border-border/60 flex items-center gap-4 p-5">
-          <div className="border-accent/20 bg-accent/10 text-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
-            <Type className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-running-head text-muted-foreground/60">Words</p>
-            <p className="text-foreground font-serif text-2xl font-bold">
-              {stat.totalWords.toLocaleString()}
-            </p>
-            <p className="text-muted-foreground mt-0.5 font-serif text-[10px]">
-              {stat.averageWords} avg / entry
-            </p>
-          </div>
-        </Card>
-
-        {/* Average mood */}
-        <Card className="border-border/60 flex items-center gap-4 p-5">
-          <div className="border-accent/20 bg-accent/10 text-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-running-head text-muted-foreground/60">
-              Average Mood
-            </p>
-            <p className="text-foreground font-serif text-2xl font-bold">
-              {stat.averageMood !== null ? stat.averageMood : "—"}
-            </p>
-            <p className="text-muted-foreground mt-0.5 font-serif text-[10px]">
-              {totalMoodsInMonth} moods logged
-            </p>
-          </div>
-        </Card>
-      </div>
-
-      {/* Monthly Mood Distribution — 2-up on phones (5th tile spans), 5-up on sm+ */}
-      {totalMoodsInMonth > 0 && (
-        <Card className="border-border/60 p-6">
-          <h5 className="text-muted-foreground/60 mb-4 font-serif text-[11px] tracking-[0.16em] uppercase">
-            Mood distribution in {formatMonthTitle(selectedMonth)}
-          </h5>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {[5, 4, 3, 2, 1].map((rating, idx) => {
-              const config = moodConfig[rating]!;
-              const Icon = config.icon;
+      <div className="space-y-3">
+        <h3 className="text-readout text-muted-foreground">
+          Mood in {monthTitle}
+        </h3>
+        {totalMoodsInMonth > 0 ? (
+          <ul className="space-y-2">
+            {MOOD_LADDER.map(({ rating, label }) => {
               const count = stat.moodDistribution[rating] || 0;
-              const pct = getPercentage(count);
-
+              const pct = percentage(count);
               return (
-                <div
+                <li
                   key={rating}
-                  className={cn(
-                    "border-border/40 bg-card hover:bg-muted/5 flex flex-col items-center justify-center rounded-xl border p-4 text-center transition-colors",
-                    idx === 4 && "col-span-2 sm:col-span-1",
-                  )}
+                  className="grid grid-cols-[5.5rem_1fr_3.5rem] items-center gap-3"
                 >
-                  <div
-                    className={cn(
-                      "mb-2 flex h-8 w-8 items-center justify-center rounded-full border",
-                      config.bgColor,
-                      config.color,
-                    )}
+                  <span className="text-body-small text-foreground">{label}</span>
+                  <span
+                    className="bg-secondary relative h-2 overflow-hidden rounded-full"
+                    role="img"
+                    aria-label={`${label}: ${pct} percent, ${count} days`}
                   >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className="text-running-head text-muted-foreground/60">
-                    {config.label}
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 rounded-full"
+                      style={{ width: `${pct}%`, backgroundColor: moodColor(rating) }}
+                    />
                   </span>
-                  <span className="text-foreground mt-1 font-serif text-base font-bold">
-                    {pct}%
+                  <span className="text-readout text-muted-foreground text-right tabular-nums">
+                    {pct}%{" "}
+                    <span className="text-muted-foreground/70">({count})</span>
                   </span>
-                  <span className="text-muted-foreground/40 mt-0.5 font-serif text-[9px] uppercase">
-                    {count} days
-                  </span>
-                </div>
+                </li>
               );
             })}
-          </div>
-        </Card>
-      )}
+          </ul>
+        ) : (
+          <p className="text-body-small text-muted-foreground">
+            No moods were logged this month.
+          </p>
+        )}
+      </div>
     </div>
   );
+}
+
+function Reading({
+  label,
+  value,
+  unit,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  unit: string;
+  className?: string;
+}) {
+  return (
+    <div className={`py-4 pl-4 sm:py-5 sm:pl-5 ${className}`}>
+      <dt className="text-readout text-muted-foreground">{label}</dt>
+      <dd className="mt-2">
+        <span className="text-foreground block font-mono text-xl leading-none font-medium tabular-nums sm:text-2xl">
+          {value}
+        </span>
+        <span className="text-caption mt-1.5 block">{unit}</span>
+      </dd>
+    </div>
+  );
+}
+
+function moodColor(rating: number): string {
+  return `var(--mood-${rating})`;
 }

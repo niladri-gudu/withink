@@ -1,56 +1,61 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 
 import {
   decryptText,
+  deriveRecoveryKey,
   deriveUnlockProofHex,
+  encryptText,
+  exportKeyToHex,
+  generateRandomSalt,
+  hashRecoveryCode,
   importKeyFromHex,
 } from "@/lib/crypto-client";
 import { deriveKeyFromPasswordAsync } from "@/lib/crypto-worker-client";
+import { createDerivedKeyCache } from "@/lib/derived-key-cache";
 import {
+  KDF_ITERATIONS,
   LEGACY_KDF_ITERATIONS,
-  LEGACY_PIN_KDF_ITERATIONS,
   normalizeKdfIterations,
-  PIN_KDF_ITERATIONS,
 } from "@/lib/kdf";
+import { releaseMemoryIndex } from "@/lib/memory-index-bus";
 import { safeStorage } from "@/lib/safe-storage";
+import {
+  resetDiaryPasswordWithRecoveryAction,
+  saveRecoveryKeyAction,
+} from "@/features/encryption/actions/encryption-actions";
+import { masterKeyProofBindingRequiredAction } from "@/features/encryption/actions/proof-actions";
+import { buildRecoveryKey } from "@/features/encryption/lib/recovery-key";
 import { diaryCacheService } from "@/features/journal/services/diary-cache-service";
 import { journalSyncService } from "@/features/journal/services/journal-sync-service";
-import { unlockSessionAction } from "@/features/lock/actions/lock-actions";
 import { clearMediaEntryCache } from "@/features/media/lib/media-entry-cache";
+import {
+  clearZkHintCookie,
+  updateLocalEncryption,
+} from "@/features/profile/local-profile";
 
-// Memory-only cache of derived wrapper keys keyed by `${iterations}:${saltHex}:${password}`.
-// The derived key alone cannot decrypt journal content — it only unwraps the
-// master key — but keeping it in memory (never persisted) makes re-unlock after
-// an auto-lock within the same tab session instant, since PBKDF2 no longer
-// re-runs. Cleared on page reload by design.
-const derivedKeyCache = new Map<string, CryptoKey>();
+// Memory-only cache of derived wrapper keys, keyed by the password's one-way
+// tag so a wrong attempt can never poison a later correct unlock. See
+// `derived-key-cache.ts` for the invariant and its tests.
+const derivedKeyCache = createDerivedKeyCache((password, saltHex, iterations) =>
+  deriveKeyFromPasswordAsync(password, saltHex, iterations),
+);
 
-async function deriveCachedKey(
+function deriveCachedKey(
   password: string,
   saltHex: string,
   iterations: number,
 ): Promise<CryptoKey> {
-  // The password MUST be part of the key: derived keys are password-bound, so
-  // keying only on (iterations, salt) would return the wrong key after any
-  // earlier attempt with a different password, rejecting the correct one.
-  const cacheKey = `${iterations}:${saltHex}:${password}`;
-  const cached = derivedKeyCache.get(cacheKey);
-  if (cached) return cached;
-
-  const key = await deriveKeyFromPasswordAsync(password, saltHex, iterations);
-  derivedKeyCache.set(cacheKey, key);
-  return key;
+  return derivedKeyCache.keyFor(password, saltHex, iterations);
 }
 
 function evictCachedKey(
   password: string,
   saltHex: string,
   iterations: number,
-): void {
-  derivedKeyCache.delete(`${iterations}:${saltHex}:${password}`);
+): Promise<void> {
+  return derivedKeyCache.evict(password, saltHex, iterations);
 }
 
 function clearDerivedKeyCache(): void {
@@ -62,7 +67,13 @@ interface EncryptionSettings {
   encryptionSalt: string;
   verificationCiphertext: string;
   kdfIterations?: number;
+  recoverySalt?: string;
+  recoveryCiphertext?: string;
+  recoveryCreatedAt?: string | null;
 }
+
+type UnlockOutcome =
+  { ok: true } | { ok: false; reason: "wrong-password" | "not-ready" };
 
 interface EncryptionContextType {
   masterKey: CryptoKey | null;
@@ -70,27 +81,44 @@ interface EncryptionContextType {
   isClientEncrypted: boolean;
   encryptionSalt: string;
   verificationCiphertext: string;
+  /** Salt + wrapped master key for recovery-code based password reset. */
+  recoverySalt: string;
+  recoveryCiphertext: string;
+  /** ISO timestamp of the last recovery-key creation, or null when unset. */
+  recoveryCreatedAt: string | null;
   /** PBKDF2 iterations bound to this account's Diary Password. */
   kdfIterations: number;
   isUnlocked: boolean;
-  isPromptOpen: boolean;
-  setPromptOpen: (open: boolean) => void;
   setEncryptionSettings: (settings: EncryptionSettings) => void;
   encryptionSettingsSeeded: boolean;
-  unlockWithPassword: (password: string) => Promise<boolean>;
-  unlockWithPin: (
-    pin: string,
-    encryptedMasterKeyHex: string,
-  ) => Promise<boolean>;
-  /** Derives the server unlock proof from the in-memory master key.
+  unlockWithPassword: (password: string) => Promise<UnlockOutcome>;
+  /** Derives the master-key proof from the in-memory master key.
    *  Returns null when no key is available (locked / non-ZK session). */
   getUnlockProof: () => Promise<string | null>;
-  /** True when the server has no bound unlock proof for this account and the
-   *  one-time email-code binding step must complete before content streams. */
+  /**
+   * Unwraps the master key with a saved recovery code and re-wraps it under a
+   * new Diary Password. Returns a discriminated result so the UI can tell a
+   * wrong code apart from a rate-limited or unconfigured reset.
+   */
+  resetWithRecovery: (
+    code: string,
+    newPassword: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Creates or rotates the recovery key using the in-memory master key.
+   * Returns the generated code exactly once so the caller can show/download it.
+   */
+  saveRecoveryKey: () => Promise<{
+    success: boolean;
+    code?: string;
+    error?: string;
+  }>;
+  /** True when the server has no bound master-key proof for this account and
+   *  the one-time email-code binding step must complete before privileged
+   *  zero-knowledge operations are allowed. */
   proofBindingRequired: boolean;
   setProofBindingRequired: (required: boolean) => void;
   lock: () => void;
-  clearLocalMasterKey: () => void;
 }
 
 const EncryptionContext = React.createContext<
@@ -102,7 +130,6 @@ export function EncryptionProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
   const [masterKey, setMasterKeyState] = React.useState<CryptoKey | null>(null);
   // Ref mirror of the master key so async flows that finish after a state
   // update (e.g. the PIN fast-path's background server verify) can still
@@ -116,10 +143,14 @@ export function EncryptionProvider({
   const [encryptionSalt, setEncryptionSalt] = React.useState("");
   const [verificationCiphertext, setVerificationCiphertext] =
     React.useState("");
+  const [recoverySalt, setRecoverySalt] = React.useState("");
+  const [recoveryCiphertext, setRecoveryCiphertext] = React.useState("");
+  const [recoveryCreatedAt, setRecoveryCreatedAt] = React.useState<
+    string | null
+  >(null);
   const [kdfIterations, setKdfIterations] = React.useState(
     LEGACY_KDF_ITERATIONS,
   );
-  const [isPromptOpen, setPromptOpen] = React.useState(false);
   // True when a diary-password unlock decrypted correctly but the server has
   // no bound unlock proof yet (accounts that enabled zero-knowledge before
   // proof binding existed). The user must complete the one-time email-code
@@ -193,6 +224,9 @@ export function EncryptionProvider({
       setIsClientEncrypted(settings.isClientEncrypted);
       setEncryptionSalt(settings.encryptionSalt);
       setVerificationCiphertext(settings.verificationCiphertext);
+      setRecoverySalt(settings.recoverySalt ?? "");
+      setRecoveryCiphertext(settings.recoveryCiphertext ?? "");
+      setRecoveryCreatedAt(settings.recoveryCreatedAt ?? null);
       setKdfIterations(normalizeKdfIterations(settings.kdfIterations));
       setEncryptionSettingsSeeded(true);
     },
@@ -200,10 +234,10 @@ export function EncryptionProvider({
   );
 
   const unlockWithPassword = React.useCallback(
-    async (password: string): Promise<boolean> => {
+    async (password: string): Promise<UnlockOutcome> => {
       if (!encryptionSalt || !verificationCiphertext) {
         console.error("Encryption settings not loaded");
-        return false;
+        return { ok: false, reason: "not-ready" };
       }
 
       try {
@@ -225,99 +259,205 @@ export function EncryptionProvider({
         masterKeyRef.current = key;
         setMasterKey(key);
 
-        // Set the server-side unlock cookie best-effort and non-blocking so the
-        // UI reveals instantly instead of waiting on a network round-trip. The
-        // unlock proof (derived from the master key) is required — the server
-        // refuses to mint the cookie without it. Once confirmed, refresh so
-        // server-gated content streams in behind the reveal. The refresh is
-        // deferred to the next task: calling it synchronously inside the
-        // action's promise chain corrupts the router flight cache in dev
-        // (enqueueModel null crash) and takes the whole app down.
-        void deriveUnlockProofHex(key)
-          .then((proof) => unlockSessionAction(proof))
+        // Legacy zero-knowledge accounts may predate master-key proof binding.
+        // Detect it in the background so the one-time email-code card can be
+        // shown; content itself is no longer gated on the proof.
+        void masterKeyProofBindingRequiredAction()
           .then((res) => {
-            if (!res.success) {
-              if (res.error === "UNLOCK_PROOF_NOT_BOUND") {
-                setProofBindingRequired(true);
-                return;
-              }
-              throw new Error(res.error || "Unlock verification failed");
+            if (res.success && res.required) {
+              setProofBindingRequired(true);
             }
-            setTimeout(() => router.refresh(), 0);
           })
           .catch((err) => {
-            console.error("Failed to set unlock session cookie:", err);
+            console.error("Failed to check master-key proof binding:", err);
           });
 
-        setPromptOpen(false);
-        return true;
-      } catch (err) {
-        evictCachedKey(password, encryptionSalt, kdfIterations);
-        console.error("Incorrect Diary Password", err);
-        return false;
+        return { ok: true };
+      } catch {
+        await evictCachedKey(password, encryptionSalt, kdfIterations);
+        // Do not log the error object: it originates in the unlock path, where
+        // a future crypto wrapper could echo request material (password/key).
+        console.error("Incorrect Diary Password");
+        return { ok: false, reason: "wrong-password" };
       }
     },
-    [
-      encryptionSalt,
-      verificationCiphertext,
-      kdfIterations,
-      router,
-      setMasterKey,
-    ],
+    [encryptionSalt, verificationCiphertext, kdfIterations, setMasterKey],
   );
 
-  const unlockWithPin = React.useCallback(
-    async (pin: string, encryptedMasterKeyHex: string): Promise<boolean> => {
-      if (!encryptionSalt) {
-        console.error("Encryption settings not loaded");
-        return false;
+  /**
+   * Recovery path: unwrap the master key with the saved recovery code, then
+   * re-wrap it under a fresh Diary Password. The master key is unchanged, so
+   * every entry stays decryptable. Only the password wrap and salt are rotated.
+   */
+  const resetWithRecovery = React.useCallback(
+    async (code: string, newPassword: string) => {
+      if (!recoverySalt || !recoveryCiphertext) {
+        return { ok: false, error: "Recovery is not set up for this diary." };
+      }
+      if (newPassword.length < 8) {
+        return { ok: false, error: "Password must be at least 8 characters" };
       }
 
+      // Unwrap first: a bad code (or corrupt wrap) fails AES-GCM here and is
+      // reported as an invalid key, distinct from any server/infra error below.
+      let unwrapped: { masterKeyHex: string; newMasterKey: CryptoKey };
       try {
-        // 1. Derive the Passcode Key from the PIN + Salt. New blobs use the
-        //    stronger count; devices written before the bump fall back to the
-        //    legacy count (a wrong PIN simply fails both and is rejected).
-        let decryptedMasterKeyHex: string;
-        try {
-          const pinKey = await deriveCachedKey(
-            pin,
-            encryptionSalt,
-            PIN_KDF_ITERATIONS,
-          );
-          decryptedMasterKeyHex = await decryptText(
-            encryptedMasterKeyHex,
-            pinKey,
-          );
-        } catch {
-          const legacyPinKey = await deriveCachedKey(
-            pin,
-            encryptionSalt,
-            LEGACY_PIN_KDF_ITERATIONS,
-          );
-          decryptedMasterKeyHex = await decryptText(
-            encryptedMasterKeyHex,
-            legacyPinKey,
+        const recoveryKey = await deriveRecoveryKey(code, recoverySalt);
+        const masterKeyHex = await decryptText(recoveryCiphertext, recoveryKey);
+        unwrapped = {
+          masterKeyHex,
+          newMasterKey: await importKeyFromHex(masterKeyHex),
+        };
+      } catch {
+        return { ok: false, error: "Invalid recovery key." };
+      }
+      const { masterKeyHex, newMasterKey } = unwrapped;
+
+      try {
+        const newSalt = generateRandomSalt();
+        const passwordKey = await deriveCachedKey(
+          newPassword,
+          newSalt,
+          KDF_ITERATIONS,
+        );
+        const newVerificationCiphertext = await encryptText(
+          masterKeyHex,
+          passwordKey,
+        );
+        const unlockProof = await deriveUnlockProofHex(newMasterKey);
+        const codeHash = await hashRecoveryCode(code);
+
+        const res = await resetDiaryPasswordWithRecoveryAction(
+          codeHash,
+          newSalt,
+          newVerificationCiphertext,
+          KDF_ITERATIONS,
+          unlockProof,
+        );
+        if (!res.success) {
+          return { ok: false, error: res.error };
+        }
+
+        setMasterKey(newMasterKey);
+        setEncryptionSettings({
+          isClientEncrypted: true,
+          encryptionSalt: newSalt,
+          verificationCiphertext: newVerificationCiphertext,
+          kdfIterations: KDF_ITERATIONS,
+          recoverySalt,
+          recoveryCiphertext,
+          recoveryCreatedAt,
+        });
+
+        // Keep the on-device profile in step with the rotated wrap so the
+        // local-first shell (and a cold boot) can still offer recovery. This
+        // MUST be awaited and verified: a reload in the window where the
+        // stale wrap is still cached would reject the new, correct password.
+        const profileUpdated = await updateLocalEncryption({
+          encryptionSalt: newSalt,
+          verificationCiphertext: newVerificationCiphertext,
+          kdfIterations: KDF_ITERATIONS,
+          recoverySalt,
+          recoveryCiphertext,
+          recoveryCreatedAt,
+        }).catch(() => false);
+
+        if (!profileUpdated) {
+          // The server is authoritative and already holds the new wrap. Drop
+          // the local-first hint so the next reload re-seeds from the server
+          // instead of trusting a stale (old-password) local wrap.
+          clearZkHintCookie();
+          console.warn(
+            "Diary Password recovered, but the local profile could not be updated. Falling back to a server-seeded boot.",
           );
         }
 
-        // 3. Import decrypted master key hex as the CryptoKey
-        const key = await importKeyFromHex(decryptedMasterKeyHex);
-        masterKeyRef.current = key;
-        setMasterKey(key);
+        // Legacy zero-knowledge accounts may still need the one-time proof
+        // binding; detect it in the background (content is no longer gated).
+        void masterKeyProofBindingRequiredAction()
+          .then((res) => {
+            if (res.success && res.required) {
+              setProofBindingRequired(true);
+            }
+          })
+          .catch((err) => {
+            console.error(
+              "Failed to check master-key proof binding after recovery:",
+              err,
+            );
+          });
 
-        // Plaintext key caching is removed.
-
-        setPromptOpen(false);
-        return true;
-      } catch (err) {
-        evictCachedKey(pin, encryptionSalt, PIN_KDF_ITERATIONS);
-        evictCachedKey(pin, encryptionSalt, LEGACY_PIN_KDF_ITERATIONS);
-        console.error("PIN Decryption failed", err);
-        return false;
+        return { ok: true };
+      } catch {
+        // Recovery material (code / unwrapped key) is in scope here; keep the
+        // error object out of the console.
+        console.error("Recovery failed");
+        return { ok: false, error: "Recovery failed. Please try again." };
       }
     },
-    [encryptionSalt, setMasterKey],
+    [
+      recoverySalt,
+      recoveryCiphertext,
+      recoveryCreatedAt,
+      setMasterKey,
+      setEncryptionSettings,
+    ],
   );
+
+  /**
+   * Creates or rotates the recovery wrap for the unlocked account. The code is
+   * generated and verified client-side, then submitted with a proof of the
+   * master key; only the wrapped key and code hash reach the server.
+   */
+  const saveRecoveryKey = React.useCallback(async () => {
+    const key = masterKeyRef.current;
+    if (!key) {
+      return { success: false, error: "Unlock your diary first." };
+    }
+
+    try {
+      const masterKeyHex = await exportKeyToHex(key);
+      const material = await buildRecoveryKey(masterKeyHex);
+      const unlockProof = await deriveUnlockProofHex(key);
+
+      const baseRecoveryCiphertext = recoveryCiphertext || "";
+      const res = await saveRecoveryKeyAction(
+        material.ciphertext,
+        material.salt,
+        material.codeHash,
+        unlockProof,
+        baseRecoveryCiphertext,
+      );
+
+      if (!res.success) {
+        return {
+          success: false,
+          error: res.error ?? "Could not save the recovery key.",
+        };
+      }
+
+      const createdAt = new Date().toISOString();
+      setRecoverySalt(material.salt);
+      setRecoveryCiphertext(material.ciphertext);
+      setRecoveryCreatedAt(createdAt);
+      // Persist the wrap to the on-device profile too, so a reload on the
+      // local-first path still exposes the recovery option.
+      void updateLocalEncryption({
+        recoverySalt: material.salt,
+        recoveryCiphertext: material.ciphertext,
+        recoveryCreatedAt: createdAt,
+      });
+      return { success: true, code: material.code };
+    } catch (err) {
+      return {
+        success: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not save the recovery key.",
+      };
+    }
+  }, [recoveryCiphertext]);
 
   const getUnlockProof = React.useCallback(async (): Promise<string | null> => {
     const key = masterKeyRef.current;
@@ -340,17 +480,14 @@ export function EncryptionProvider({
     // lightbox.
     diaryCacheService.clearTimelineCache();
     clearMediaEntryCache();
+    // Drop the memory instrument (and cancel any in-flight warm-up) so the
+    // decrypted corpus does not outlive the unlock.
+    releaseMemoryIndex();
     if (typeof window !== "undefined") {
       safeStorage.removeSessionItem("withink_master_key");
       safeStorage.removeItem("withink_master_key");
     }
   }, [setMasterKey]);
-
-  const clearLocalMasterKey = React.useCallback(() => {
-    safeStorage.removeItem("withink_encrypted_master_key");
-    safeStorage.removeSessionItem("withink_master_key");
-    safeStorage.removeItem("withink_master_key");
-  }, []);
 
   // Memoize the context value so consumers (the app shell, sidebar, editor,
   // save indicator, media lightbox, settings) don't re-render on every provider
@@ -363,37 +500,39 @@ export function EncryptionProvider({
       isClientEncrypted,
       encryptionSalt,
       verificationCiphertext,
+      recoverySalt,
+      recoveryCiphertext,
+      recoveryCreatedAt,
       kdfIterations,
       encryptionSettingsSeeded,
       isUnlocked,
-      isPromptOpen,
-      setPromptOpen,
       setEncryptionSettings,
       unlockWithPassword,
-      unlockWithPin,
       getUnlockProof,
+      resetWithRecovery,
+      saveRecoveryKey,
       proofBindingRequired,
       setProofBindingRequired,
       lock,
-      clearLocalMasterKey,
     }),
     [
       masterKey,
       isClientEncrypted,
       encryptionSalt,
       verificationCiphertext,
+      recoverySalt,
+      recoveryCiphertext,
+      recoveryCreatedAt,
       kdfIterations,
       encryptionSettingsSeeded,
       isUnlocked,
-      isPromptOpen,
-      setPromptOpen,
       setEncryptionSettings,
       unlockWithPassword,
-      unlockWithPin,
       getUnlockProof,
+      resetWithRecovery,
+      saveRecoveryKey,
       proofBindingRequired,
       lock,
-      clearLocalMasterKey,
       setMasterKey,
     ],
   );

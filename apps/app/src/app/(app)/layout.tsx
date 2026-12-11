@@ -3,26 +3,20 @@ import { cookies } from "next/headers";
 
 import {
   getRequestEncryptionSettings,
-  getRequestLockSettings,
   getRequestSession,
 } from "@/lib/request-cache";
 import { getServerToday } from "@/lib/viewer-today";
 import { AppShell } from "@/features/app-shell/components/app-shell";
 import { AppShellSkeleton } from "@/features/app-shell/components/app-shell-skeleton";
 import { LocalAppShell } from "@/features/app-shell/components/local-app-shell";
-import { LockedContentPlaceholder } from "@/features/app-shell/components/locked-content-placeholder";
-import { LockService } from "@/features/lock/services/lock-service";
+import {
+  parseSidebarCollapsed,
+  SIDEBAR_COOKIE_NAME,
+} from "@/features/app-shell/lib/sidebar-preference";
 import { ProfileSeeder } from "@/features/profile/profile-seeder";
 
 interface AppLayoutProps {
   children: React.ReactNode;
-}
-
-interface LockSeed {
-  isLockEnabled: boolean;
-  hasPasscode: boolean;
-  autoLockTimeout: number;
-  lockOnTabHide: boolean;
 }
 
 interface EncryptionSeed {
@@ -30,72 +24,89 @@ interface EncryptionSeed {
   encryptionSalt: string;
   verificationCiphertext: string;
   kdfIterations?: number;
+  recoverySalt?: string;
+  recoveryCiphertext?: string;
+  recoveryCreatedAt?: string | null;
 }
 
 /**
  * The layout itself is synchronous, so the shell fallback paints immediately.
  *
- * Session/lock/encryption resolution happens in `AppGate` behind Suspense.
- * That removes the single blocking await that previously sat above every
- * `(app)` route (see `internal-docs/LOCAL_FIRST_PLAN.md` §3) without weakening
- * the gate: `AppGate` still renders `children` only after the server-side
- * unlock check, so a locked session never receives page content.
+ * Session/encryption resolution happens in `AppGate` behind Suspense. That
+ * removes the single blocking await that previously sat above every `(app)`
+ * route (see `internal-docs/LOCAL_FIRST_PLAN.md` §3): `AppGate` still renders
+ * `children` only after the session is resolved, so an anonymous request never
+ * receives page content.
  */
 export default async function AppLayout({ children }: AppLayoutProps) {
   // Non-sensitive hint, set on-device by ProfileSeeder for ZK accounts. It is
   // safe to skip the server gate only because ZK RSC content is ciphertext;
   // anything without the hint (legacy plaintext, first visit) keeps the gate.
-  const zkHint = !!(await cookies()).get("withink-zk")?.value;
+  const cookieStore = await cookies();
+  const zkHint = cookieStore.get("withink-zk")?.value;
 
+  // The rail preference is a cookie so the server can paint the right width
+  // on the first frame. `null` means "no choice yet" — the shell adopts the
+  // legacy localStorage value once after mount.
+  const railCookie = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value;
+  const initialSidebarCollapsed =
+    railCookie === undefined ? null : parseSidebarCollapsed(railCookie);
+
+  // The hint is account-scoped. A different account signing in on the same
+  // browser leaves the previous account's hint behind; trusting it would keep
+  // rendering the outgoing profile and never seed the new account. Only take
+  // the local-first shell when the hint still matches the real session.
   if (zkHint) {
-    return <LocalAppShell>{children}</LocalAppShell>;
+    const session = await getRequestSession();
+    if (session?.user?.id === zkHint) {
+      return (
+        <LocalAppShell initialSidebarCollapsed={initialSidebarCollapsed}>
+          {children}
+        </LocalAppShell>
+      );
+    }
   }
 
   return (
-    <Suspense fallback={<AppShellSkeleton />}>
-      <AppGate>{children}</AppGate>
+    <Suspense
+      fallback={
+        <AppShellSkeleton collapsed={initialSidebarCollapsed ?? false} />
+      }
+    >
+      <AppGate initialSidebarCollapsed={initialSidebarCollapsed}>
+        {children}
+      </AppGate>
     </Suspense>
   );
 }
 
-async function AppGate({ children }: AppLayoutProps) {
+async function AppGate({
+  children,
+  initialSidebarCollapsed,
+}: AppLayoutProps & { initialSidebarCollapsed: boolean | null }) {
   const session = await getRequestSession();
 
-  // Server-side lock verification: locked sessions never receive page content.
-  // The client lock overlay (rendered by AppShell) provides the interactive
-  // unlock experience on top of this gate.
-  let sessionUnlocked = true;
-  let lockSettings: LockSeed | null = null;
   let encryptionSettings: EncryptionSeed | null = null;
   if (session?.user) {
-    const userId = session.user.id;
+    const encryption = await getRequestEncryptionSettings(session.user.id);
 
-    // Start both per-request-cached reads together: lock and encryption are
-    // separate Redis keys, so serializing them added a full round-trip to the
-    // critical path. The unlock check needs the lock settings, so it runs
-    // after they resolve.
-    const [lock, encryption] = await Promise.all([
-      getRequestLockSettings(userId),
-      getRequestEncryptionSettings(userId),
-    ]);
-    lockSettings = lock
+    // Never hand the raw settings doc to a client component: it also carries
+    // recoveryCodeHash (an auth credential) and timestamps. Seed only what the
+    // shell and the locked recovery screen actually need.
+    encryptionSettings = encryption
       ? {
-          isLockEnabled: lock.isLockEnabled,
-          hasPasscode: !!lock.passcodeHash,
-          autoLockTimeout: lock.autoLockTimeout,
-          lockOnTabHide: lock.lockOnTabHide,
+          isClientEncrypted: encryption.isClientEncrypted,
+          encryptionSalt: encryption.encryptionSalt,
+          verificationCiphertext: encryption.verificationCiphertext,
+          kdfIterations: encryption.kdfIterations,
+          recoverySalt: encryption.recoverySalt,
+          recoveryCiphertext: encryption.recoveryCiphertext,
+          recoveryCreatedAt: encryption.recoveryCreatedAt
+            ? encryption.recoveryCreatedAt.toISOString()
+            : null,
         }
       : null;
-
-    sessionUnlocked = await LockService.isSessionUnlocked(userId, true, lock);
-    encryptionSettings = encryption;
   }
-
-  // The lock is enforced server-side too: while the session is locked, page
-  // content is never streamed — locked sessions get a placeholder (the client
-  // lock overlay covers it). After an unlock, AppShell refreshes so real
-  // content replaces the placeholder without a full reload.
-  const isLocked = !!session?.user && !sessionUnlocked;
 
   // Cache the authoritative settings on-device for the next boot. E4b will
   // read this profile (plus the withink-zk hint cookie) to gate the shell
@@ -105,12 +116,9 @@ async function AppGate({ children }: AppLayoutProps) {
     encryptionSalt: encryptionSettings?.encryptionSalt ?? "",
     verificationCiphertext: encryptionSettings?.verificationCiphertext ?? "",
     kdfIterations: encryptionSettings?.kdfIterations ?? 0,
-  };
-  const profileLock = lockSettings ?? {
-    isLockEnabled: false,
-    hasPasscode: false,
-    autoLockTimeout: 0,
-    lockOnTabHide: false,
+    recoverySalt: encryptionSettings?.recoverySalt ?? "",
+    recoveryCiphertext: encryptionSettings?.recoveryCiphertext ?? "",
+    recoveryCreatedAt: encryptionSettings?.recoveryCreatedAt ?? null,
   };
   const profileUser = session?.user
     ? {
@@ -124,18 +132,16 @@ async function AppGate({ children }: AppLayoutProps) {
   return (
     <AppShell
       user={session?.user || null}
-      sessionUnlocked={sessionUnlocked}
-      initialLockSettings={lockSettings}
       initialEncryptionSettings={encryptionSettings}
       serverToday={getServerToday()}
+      initialSidebarCollapsed={initialSidebarCollapsed}
     >
       <ProfileSeeder
         accountId={session?.user.id ?? null}
         user={profileUser}
         encryption={profileEncryption}
-        lock={profileLock}
       />
-      {isLocked ? <LockedContentPlaceholder /> : children}
+      {children}
     </AppShell>
   );
 }

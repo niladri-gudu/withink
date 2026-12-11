@@ -70,6 +70,7 @@ describe("rateLimit", () => {
     expect(result.success).toBe(true);
     expect(result.remaining).toBe(2);
     expect(result.resetSeconds).toBe(60);
+    expect(result.degraded).toBe(false);
     // One pipelined round-trip — not three sequential calls.
     expect(mockRedis.pipeline).toHaveBeenCalledTimes(1);
     expect(pipelineStub.exec).toHaveBeenCalledTimes(1);
@@ -109,6 +110,7 @@ describe("rateLimit", () => {
     expect(result.success).toBe(false);
     expect(result.remaining).toBe(0);
     expect(result.resetSeconds).toBe(30);
+    expect(result.degraded).toBe(false);
   });
 
   it("falls back to the configured window when TTL reports no expiry", async () => {
@@ -126,6 +128,7 @@ describe("rateLimit", () => {
 
     expect(result.success).toBe(true);
     expect(result.remaining).toBe(OPTS.limit);
+    expect(result.degraded).toBe(true);
     expect(mockRedis.pipeline).not.toHaveBeenCalled();
   });
 
@@ -135,5 +138,6 @@ describe("rateLimit", () => {
     const result = await rateLimit("feedback:user-1", OPTS);
 
     expect(result.success).toBe(true);
+    expect(result.degraded).toBe(true);
   });
 });

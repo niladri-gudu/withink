@@ -60,6 +60,16 @@ export interface EditorCommand {
   alt?: string;
 }
 
+/** Writing statistics shown in the editor's stats readout. */
+export interface WritingStats {
+  wordCount: number;
+  /** Document length without whitespace. */
+  characters: number;
+  /** Whole minutes at READING_WORDS_PER_MINUTE; 0 for an empty page. */
+  readingMinutes: number;
+  paragraphs: number;
+}
+
 export interface FormatState {
   isBold: boolean;
   isItalic: boolean;
@@ -78,4 +88,15 @@ export interface FormatState {
   isLink: boolean;
   canUndo: boolean;
   canRedo: boolean;
+}
+
+/**
+ * The initial state group. `createEditorInstance` dispatches it synchronously
+ * at creation (detail of the `withink:editor` event); the WebView bridge posts
+ * it as its first `type: "state"` message, and native embedders may ignore
+ * that early group.
+ */
+export interface EditorFormatState {
+  kind: "state";
+  state: FormatState;
 }

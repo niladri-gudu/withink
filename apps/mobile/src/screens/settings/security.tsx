@@ -1,22 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { KDF_ITERATIONS } from '@withink/core';
-import type { EncryptionSettingsView, LockSettingsView } from '@withink/contracts';
+import type { EncryptionSettingsView } from '@withink/contracts';
 import { useRouter } from 'expo-router';
 import * as React from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import {
   Button,
   Card,
-  Chip,
   Field,
   ListRow,
   SectionLabel,
@@ -35,37 +28,18 @@ import {
 } from '@/lib/crypto';
 import { describeError, useDiary } from '@/providers/diary-provider';
 
-const AUTO_LOCK = [
-  { value: 0, label: 'Immediately' },
-  { value: 60, label: '1 min' },
-  { value: 300, label: '5 min' },
-  { value: 900, label: '15 min' },
-  { value: 1800, label: '30 min' },
-  { value: 86400, label: '24 hours' },
-] as const;
-
-const PIN_PATTERN = /^\d{4,6}$/;
-
 export function SecuritySettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const {
     masterKey,
     bootstrap,
-    lockPrefs,
     reloadBootstrap,
     biometrics,
     biometricEnrolled,
     enrollBiometrics,
     disableBiometrics,
-    lock,
   } = useDiary();
-
-  const [lockEnabled, setLockEnabled] = React.useState(false);
-  const [pin, setPin] = React.useState('');
-  const [autoLock, setAutoLock] = React.useState(300);
-  const [lockOnHide, setLockOnHide] = React.useState(false);
-  const [lockBusy, setLockBusy] = React.useState(false);
 
   const [encryption, setEncryption] =
     React.useState<EncryptionSettingsView | null>(null);
@@ -85,24 +59,6 @@ export function SecuritySettingsScreen() {
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
 
-  const applyLockView = React.useCallback((view: LockSettingsView | null) => {
-    if (!view) return;
-    setLockEnabled(view.isLockEnabled);
-    setAutoLock(view.autoLockTimeout);
-    setLockOnHide(view.lockOnTabHide);
-    setPin('');
-  }, []);
-
-  React.useEffect(() => {
-    // Hydrate the editable form from the fetched lock settings.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    applyLockView(lockPrefs);
-  }, [lockPrefs, applyLockView]);
-
-  React.useEffect(() => {
-    if (!lockPrefs) void reloadBootstrap();
-  }, [lockPrefs, reloadBootstrap]);
-
   React.useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -117,39 +73,6 @@ export function SecuritySettingsScreen() {
       cancelled = true;
     };
   }, []);
-
-  async function saveLockSettings() {
-    setError(null);
-    setNotice(null);
-    if (pin.length > 0 && !PIN_PATTERN.test(pin)) {
-      setError('The PIN must be 4 to 6 digits.');
-      return;
-    }
-    if (lockEnabled && !lockPrefs?.hasPasscode && pin.length === 0) {
-      setError('Choose a PIN to turn on the diary lock.');
-      return;
-    }
-    if (!masterKey) return;
-
-    setLockBusy(true);
-    try {
-      const proof = await deriveUnlockProofHex(masterKey);
-      await createDiaryClient().saveLockSettings({
-        isLockEnabled: lockEnabled,
-        passcode: pin.length > 0 ? pin : undefined,
-        autoLockTimeout: autoLock,
-        lockOnTabHide: lockOnHide,
-        unlockProof: proof,
-      });
-      setPin('');
-      await reloadBootstrap();
-      setNotice('Lock settings saved.');
-    } catch (err) {
-      setError(describeError(err));
-    } finally {
-      setLockBusy(false);
-    }
-  }
 
   async function changeDiaryPassword() {
     setError(null);
@@ -335,77 +258,6 @@ export function SecuritySettingsScreen() {
           )}
         </Card>
 
-        <SectionLabel>Diary lock</SectionLabel>
-        <Card style={styles.gap}>
-          <View style={styles.switchRow}>
-            <View style={styles.flex}>
-              <ThemedText type="smallBold">Turn on the diary lock</ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">
-                Asks for a PIN when the diary reopens after the timeout.
-              </ThemedText>
-            </View>
-            <Switch
-              onValueChange={setLockEnabled}
-              thumbColor={lockEnabled ? theme.accent : undefined}
-              value={lockEnabled}
-            />
-          </View>
-
-          <Field
-            hint={
-              lockPrefs?.hasPasscode
-                ? 'Leave blank to keep the current PIN.'
-                : '4–6 digits. Needed to turn the lock on.'
-            }
-            keyboardType="number-pad"
-            label="PIN"
-            maxLength={6}
-            onChangeText={setPin}
-            placeholder={lockPrefs?.hasPasscode ? '••••' : 'Choose a PIN'}
-            secureTextEntry
-            value={pin}
-          />
-
-          <ThemedText type="smallBold">Lock after inactivity</ThemedText>
-          <View style={styles.chipWrap}>
-            {AUTO_LOCK.map((option) => (
-              <Chip
-                key={option.value}
-                active={autoLock === option.value}
-                label={option.label}
-                onPress={() => setAutoLock(option.value)}
-              />
-            ))}
-          </View>
-
-          <View style={styles.switchRow}>
-            <View style={styles.flex}>
-              <ThemedText type="smallBold">Lock when leaving the app</ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">
-                Clears the key from memory as soon as the app is backgrounded.
-              </ThemedText>
-            </View>
-            <Switch
-              onValueChange={setLockOnHide}
-              thumbColor={lockOnHide ? theme.accent : undefined}
-              value={lockOnHide}
-            />
-          </View>
-
-          <Button
-            label="Save lock settings"
-            loading={lockBusy}
-            onPress={() => void saveLockSettings()}
-          />
-          {masterKey ? (
-            <Button
-              label="Lock now"
-              onPress={lock}
-              variant="secondary"
-            />
-          ) : null}
-        </Card>
-
         <SectionLabel>Biometric unlock</SectionLabel>
         <Card style={styles.gap}>
           <ListRow
@@ -533,10 +385,4 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
   },
   gap: { gap: Spacing.three },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

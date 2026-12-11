@@ -1,0 +1,71 @@
+name: DR drill (manual)
+
+# Opt-in, repeatable execution path for the disaster-recovery drills. Ordinary CI
+# stays fast; this workflow is triggered by hand (Actions → Run workflow) when a
+# recovery property must be re-verified. It uses only Docker (available on
+# ubuntu-latest) and synthetic env — no provider credentials, no production
+# access, no secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_object_drill:
+        description: "Also run the R2 object-recovery drill (local MinIO)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: dr-drill-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dr-drill:
+    name: Disaster-recovery drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Pure backup/DR tooling logic (manifest validation, deletion-log fold,
+      # status whitelist, R2 mirror checksum/verify). Fast, no Docker.
+      - name: Backup/DR tooling unit tests
+        run: pnpm --filter @withink/app exec vitest run scripts/backup
+
+      - name: Install Chromium
+        run: pnpm --filter @withink/app exec playwright install --with-deps chromium
+
+      # Real Chromium: encrypt → sync → mongodump → drop → mongorestore → fresh
+      # browser → Recovery-Key recovery → decrypt → ciphertext unchanged.
+      - name: Full disaster-recovery E2E (isolated Mongo + production build)
+        run: pnpm --filter @withink/app exec playwright test e2e/dr --project=chromium
+        env:
+          DR_DRILL: "1"
+          CI: "1"
+
+      # Standalone dump/restore round-trip drill (throwaway Mongo container).
+      - name: MongoDB dump/restore drill
+        run: pnpm --filter @withink/app dr:mongo-verify
+
+      # Separate-backup-bucket overwrite+delete recovery against local MinIO.
+      - name: R2 object-recovery drill
+        if: ${{ inputs.run_object_drill }}
+        run: pnpm --filter @withink/app dr:r2-verify
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-drill-playwright-report
+          path: apps/app/playwright-report
+          retention-days: 7

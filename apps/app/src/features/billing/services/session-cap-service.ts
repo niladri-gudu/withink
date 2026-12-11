@@ -17,10 +17,46 @@ import { EntitlementsService } from "./entitlements-service";
  * older devices out instead. Best-effort by contract: any failure here is
  * logged and swallowed so authentication can never be blocked by billing.
  */
+type SoftKickReason = "sign-in" | "plan-change";
+
 export class SessionCapService {
   static async enforceOnSessionCreate(
     userId: string,
     currentToken?: string,
+  ): Promise<void> {
+    await this.enforce(userId, { currentToken, reason: "sign-in" });
+  }
+
+  /**
+   * Re-applies the cap after a plan change (e.g. a downgrade to Free). The
+   * session-create hook only runs on sign-in, so without this a downgraded
+   * account would keep its extra devices until each one signs in again.
+   */
+  static async enforceForUser(userId: string): Promise<void> {
+    await this.enforce(userId, { reason: "plan-change" });
+  }
+
+  /** Live (unexpired) sessions for the account; 0 when the read fails. */
+  static async countActiveSessions(userId: string): Promise<number> {
+    try {
+      const db = client.db(DB_NAME);
+      return await db.collection("session").countDocuments({
+        userId,
+        expiresAt: { $gt: new Date() },
+      });
+    } catch (error) {
+      logger.warn(
+        "[Billing] Active session count failed",
+        undefined,
+        error as Error,
+      );
+      return 0;
+    }
+  }
+
+  private static async enforce(
+    userId: string,
+    options: { currentToken?: string; reason: SoftKickReason },
   ): Promise<void> {
     try {
       const { maxConcurrentSessions } =
@@ -35,22 +71,20 @@ export class SessionCapService {
       const sessions = db.collection("session");
 
       // Only live sessions count: expired rows must not inflate the total
-      // into evicting a real device. Never evict the session that just
-      // signed in, even if its timestamp ties with an older one.
+      // into evicting a real device.
+      const count = await this.countActiveSessions(userId);
+      const excess = count - maxConcurrentSessions;
+      if (excess <= 0) return;
+
+      // Never evict the session that just signed in, even if its timestamp
+      // ties with an older one.
       const activeFilter: Record<string, unknown> = {
         userId,
         expiresAt: { $gt: new Date() },
       };
-      if (currentToken) {
-        activeFilter.token = { $ne: currentToken };
+      if (options.currentToken) {
+        activeFilter.token = { $ne: options.currentToken };
       }
-
-      const count = await sessions.countDocuments({
-        userId,
-        expiresAt: { $gt: new Date() },
-      });
-      const excess = count - maxConcurrentSessions;
-      if (excess <= 0) return;
 
       const oldest = await sessions
         .find(activeFilter)
@@ -68,8 +102,9 @@ export class SessionCapService {
           userId,
           deleted: result.deletedCount,
           cap: maxConcurrentSessions,
+          reason: options.reason,
         });
-        await this.sendCourtesyEmail(userId);
+        await this.sendCourtesyEmail(userId, options.reason);
       }
     } catch (error) {
       logger.warn(
@@ -85,7 +120,10 @@ export class SessionCapService {
    * signed out?"). A failed email must never surface — the enforcement
    * itself already succeeded.
    */
-  private static async sendCourtesyEmail(userId: string): Promise<void> {
+  private static async sendCourtesyEmail(
+    userId: string,
+    reason: SoftKickReason,
+  ): Promise<void> {
     try {
       const user = await client
         .db(DB_NAME)
@@ -94,19 +132,30 @@ export class SessionCapService {
       if (!user?.email) return;
 
       const name = user.name || "friend";
+      const isSignIn = reason === "sign-in";
       await resend.emails.send({
         from: env.EMAIL_FROM,
         to: user.email,
-        subject: "New device signed in · withink.",
-        react: SessionCapNotice({
-          name,
-          baseUrl: env.BETTER_AUTH_URL,
-        }),
-        text:
-          `${name},\n\n` +
-          "You just signed in on a new device, so your oldest signed-in " +
-          "device has been signed out of withink.\n\n" +
-          `You can sign back in on that device anytime: ${env.BETTER_AUTH_URL}\n`,
+        subject: isSignIn
+          ? "New device signed in · withink."
+          : "Your device limit changed · withink.",
+        ...(isSignIn
+          ? {
+              react: SessionCapNotice({
+                name,
+                baseUrl: env.BETTER_AUTH_URL,
+              }),
+            }
+          : {}),
+        text: isSignIn
+          ? `${name},\n\n` +
+            "You just signed in on a new device, so your oldest signed-in " +
+            "device has been signed out of withink.\n\n" +
+            `You can sign back in on that device anytime: ${env.BETTER_AUTH_URL}\n`
+          : `${name},\n\n` +
+            "Your plan now allows fewer signed-in devices, so your oldest " +
+            "signed-in device has been signed out of withink.\n\n" +
+            `You can sign back in on that device anytime, or upgrade for more devices: ${env.BETTER_AUTH_URL}\n`,
       });
     } catch (error) {
       logger.warn(

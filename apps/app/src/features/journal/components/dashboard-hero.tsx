@@ -1,11 +1,13 @@
+import { cookies } from "next/headers";
+
 import { getRequestEncryptionSettings } from "@/lib/request-cache";
-import { computeCurrentStreak } from "@/lib/utils/date";
+import { addDays, computeCurrentStreak } from "@/lib/utils/date";
 import { JournalService } from "@/features/journal/services/journal-service";
 
 import { DashboardHeroLocal } from "./dashboard-hero-local";
 import { DashboardHeroSkeleton } from "./dashboard-hero-skeleton";
-import { StreakMarginNote } from "./streak-margin-note";
-import { TodayReflectionCard } from "./today-reflection-card";
+import { DashboardReadouts, type DashboardWeekDay } from "./dashboard-readouts";
+import { TodayObservation } from "./today-observation";
 import { YesterdayBanner } from "./yesterday-banner";
 
 export { DashboardHeroSkeleton };
@@ -16,21 +18,34 @@ interface DashboardHeroProps {
   yesterday: string;
 }
 
+/** The seven days ending on today, oldest first — the week strip. */
+function buildWeek(today: string, dates: Set<string>): DashboardWeekDay[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(today, index - 6);
+    return { date, written: dates.has(date), isToday: date === today };
+  });
+}
+
 /**
- * Above-the-fold dashboard content (yesterday banner + today's card + streak).
+ * Above-the-fold dashboard content (yesterday note + today's observation
+ * plate + the stat readout row).
  *
- * ZK accounts read today/yesterday and the streak from IndexedDB; non-ZK
- * accounts keep the server reads. Either way the page header streams first and
- * the hero paints as soon as its data resolves.
+ * ZK accounts read today/yesterday, the week, and the streak from IndexedDB;
+ * non-ZK accounts keep the server reads. Either way the page header streams
+ * first and the hero paints as soon as its data resolves.
  */
 export async function DashboardHero({
   userId,
   today,
   yesterday,
 }: DashboardHeroProps) {
-  // Memoized per request: the app layout already read these settings.
-  const encryptionSettings = await getRequestEncryptionSettings(userId);
-  if (encryptionSettings?.isClientEncrypted) {
+  // The on-device `withink-zk` hint skips the Redis settings read entirely for
+  // a known ZK browser, so the hero streams without waiting on it.
+  const zkHint = !!(await cookies()).get("withink-zk")?.value;
+  const accountEncrypted = zkHint
+    ? true
+    : !!(await getRequestEncryptionSettings(userId))?.isClientEncrypted;
+  if (accountEncrypted) {
     return <DashboardHeroLocal today={today} yesterday={yesterday} />;
   }
 
@@ -40,21 +55,34 @@ export async function DashboardHero({
     JournalService.getEntryDates(userId),
   ]);
 
+  const dateSet = new Set(dates);
   const currentStreak = computeCurrentStreak(dates, today);
   const yesterdayWritten = !!yesterdayEntry;
+  // The server path has no per-entry word read; the local path passes the
+  // all-time total (the copy uses it only as a magnitude).
+  const totalWords = 0;
 
   return (
     <>
       {/* Yesterday's missed reflection — calm, dismissible, client-owned */}
       {!yesterdayWritten && (
-        <YesterdayBanner yesterday={yesterday} today={today} />
+        <YesterdayBanner
+          yesterday={yesterday}
+          today={today}
+          hasAnyEntries={dates.length > 0}
+        />
       )}
 
-      {/* Today's page + margin note */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-        <TodayReflectionCard entry={todayEntry} today={today} />
-        <StreakMarginNote currentStreak={currentStreak} />
-      </div>
+      {/* Today's observation plate (decrypts its own fields post-mount) */}
+      <TodayObservation entry={todayEntry} today={today} />
+
+      <DashboardReadouts
+        week={buildWeek(today, dateSet)}
+        currentStreak={currentStreak}
+        totalEntries={dates.length}
+        todayEntry={todayEntry}
+        totalWords={totalWords}
+      />
     </>
   );
 }

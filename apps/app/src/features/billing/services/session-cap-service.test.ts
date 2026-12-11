@@ -130,3 +130,60 @@ describe("SessionCapService.enforceOnSessionCreate", () => {
     expect(mockedDeleteMany).not.toHaveBeenCalled();
   });
 });
+
+describe("SessionCapService.countActiveSessions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns the number of live sessions", async () => {
+    mockedCountDocuments.mockResolvedValue(2);
+
+    await expect(
+      SessionCapService.countActiveSessions("user-1"),
+    ).resolves.toBe(2);
+    expect(mockedCountDocuments).toHaveBeenCalledWith({
+      userId: "user-1",
+      expiresAt: { $gt: expect.any(Date) },
+    });
+  });
+
+  it("returns 0 when the read fails", async () => {
+    mockedCountDocuments.mockRejectedValue(new Error("mongo down"));
+
+    await expect(
+      SessionCapService.countActiveSessions("user-1"),
+    ).resolves.toBe(0);
+  });
+});
+
+describe("SessionCapService.enforceForUser", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUserCollection.findOne.mockResolvedValue({
+      id: "user-1",
+      name: "Test User",
+      email: "t@t.co",
+    });
+    mockedSend.mockResolvedValue({ id: "email-1" } as never);
+  });
+
+  it("soft-kicks excess devices after a downgrade with a plan-change notice", async () => {
+    mockedGetEntitlements.mockResolvedValue(ENTITLEMENTS.free); // cap 1
+    mockedCountDocuments.mockResolvedValue(2);
+    mockOldestSessions(["old-1"]);
+    mockedDeleteMany.mockResolvedValue({ deletedCount: 1 } as never);
+
+    await SessionCapService.enforceForUser("user-1");
+
+    expect(mockedDeleteMany).toHaveBeenCalledWith({
+      _id: { $in: ["old-1"] },
+    });
+    expect(mockedSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "t@t.co",
+        subject: "Your device limit changed · withink.",
+      }),
+    );
+  });
+});

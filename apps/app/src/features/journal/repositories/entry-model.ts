@@ -15,6 +15,20 @@ export interface IEntry extends Document {
    * notebook on first bootstrap, so reads can treat it as always-set.
    */
   notebookId: string | null;
+  /**
+   * Monotonic optimistic-concurrency revision. Incremented on every write
+   * (save or delete). Clients echo the revision their edit was based on so a
+   * stale push is rejected instead of clobbering newer data. Legacy rows that
+   * predate this field behave as revision 0.
+   */
+  rev: number;
+  /**
+   * Deletion tombstone. Non-null means the entry is deleted: it is excluded
+   * from every read/export path and cannot be re-created by a stale queued
+   * push. Kept for a retention window so other devices can observe the
+   * deletion, then purged by maintenance.
+   */
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +49,8 @@ const EntrySchema = new Schema<IEntry>(
       default: null,
     },
     notebookId: { type: String, default: null },
+    rev: { type: Number, default: 0, required: true },
+    deletedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -45,6 +61,9 @@ EntrySchema.index({ userId: 1, date: 1 }, { unique: true });
 
 // Notebook-filtered timeline reads (entries page scoped to one notebook).
 EntrySchema.index({ userId: 1, notebookId: 1, date: -1 });
+
+// Tombstone retention sweep: find old deletions for one user.
+EntrySchema.index({ userId: 1, deletedAt: 1, updatedAt: 1 });
 
 export const EntryModel =
   mongoose.models.Entry || mongoose.model<IEntry>("Entry", EntrySchema);

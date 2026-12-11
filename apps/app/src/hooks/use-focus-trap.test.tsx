@@ -22,6 +22,26 @@ function FocusTrapTestComponent({ active }: { active: boolean }) {
   );
 }
 
+// Mirrors the media lightbox: the trigger that opened the trap can be removed
+// (deleting the open image) before the trap closes.
+function FocusTrapWithFallback({
+  active,
+  fallback,
+}: {
+  active: boolean;
+  fallback: () => HTMLElement | null;
+}) {
+  const containerRef = useFocusTrap(active, fallback);
+  return (
+    <div
+      ref={containerRef as React.RefObject<HTMLDivElement | null>}
+      data-testid="trap-container"
+    >
+      <button data-testid="inside-button">Inside</button>
+    </div>
+  );
+}
+
 describe("useFocusTrap", () => {
   let originalOffsetWidth: PropertyDescriptor | undefined;
   let originalOffsetHeight: PropertyDescriptor | undefined;
@@ -157,5 +177,35 @@ describe("useFocusTrap", () => {
     expect(document.activeElement).toBe(outsideBtn);
 
     document.body.removeChild(outsideBtn);
+  });
+
+  it("restores to the fallback when the original trigger was removed", () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const fallback = document.createElement("button");
+    fallback.textContent = "Fallback";
+    document.body.appendChild(fallback);
+
+    const { rerender } = render(
+      <FocusTrapWithFallback active={true} fallback={() => fallback} />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+
+    // Simulate the gallery deleting the item whose thumbnail opened the trap.
+    trigger.remove();
+
+    rerender(
+      <FocusTrapWithFallback active={false} fallback={() => fallback} />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+
+    expect(document.activeElement).toBe(fallback);
+    fallback.remove();
   });
 });

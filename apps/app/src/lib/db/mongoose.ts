@@ -5,6 +5,9 @@ import mongoose from "mongoose";
 import { env } from "@/config/env";
 import { logger } from "@/server/logger";
 
+// Side-effect: must run before Mongoose resolves the SRV record. See dns.ts.
+import "./dns";
+
 const MONGODB_URI = env.MONGODB_URI;
 
 const globalWithMongoose = global as typeof globalThis & {

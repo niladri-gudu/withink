@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
+import { scrubContent, scrubErrorUrl } from "@/lib/monitoring/scrub-error";
 import { getRequestSession } from "@/lib/request-cache";
 import { getClientIp } from "@/lib/request-ip";
 import { logger } from "@/server/logger";
@@ -75,7 +76,9 @@ export async function POST(req: NextRequest) {
     logger.error(`[Client Error] ${message}`, clientError, {
       userId,
       digest,
-      url,
+      // Drop query/hash: a reported URL can carry a typed search term or other
+      // identifier that must never reach the server log or a log drain.
+      url: url ? scrubErrorUrl(url) : undefined,
       userAgent,
     });
 
@@ -88,26 +91,4 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-}
-
-function scrubContent(text: string): string {
-  if (!text) return text;
-  return (
-    text
-      // Redact quoted strings (single quotes, double quotes, backticks)
-      .replace(/(["'`])(?:\\.|[^\\])*?\1/g, "$1[REDACTED]$1")
-      // Redact email addresses
-      .replace(
-        /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-        "[REDACTED_EMAIL]",
-      )
-      // Redact potential session keys/UUIDs
-      .replace(
-        /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g,
-        "[REDACTED_UUID]",
-      )
-      // Redact potential hex keys (like 32-byte master key which is 64 hex characters)
-      .replace(/\b[0-9a-fA-F]{64}\b/g, "[REDACTED_HEX_64]")
-      .replace(/\b[0-9a-fA-F]{32}\b/g, "[REDACTED_HEX_32]")
-  );
 }

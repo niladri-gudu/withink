@@ -4,6 +4,9 @@ import { MongoClient } from "mongodb";
 
 import { env } from "@/config/env";
 
+// Side-effect: must run before the client resolves the SRV record. See dns.ts.
+import "./db/dns";
+
 const uri = env.MONGODB_URI;
 const options = {
   // Match the Mongoose client's fail-fast posture: an unreachable cluster

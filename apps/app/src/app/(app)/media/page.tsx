@@ -30,7 +30,8 @@ export default async function MediaPage() {
   const cookieToday = cookieStore.get("withink-local-date")?.value;
 
   return (
-    <div className="animate-in fade-in w-full space-y-8 duration-300">
+    <div className="w-full space-y-8">
+      {" "}
       <PageHeader
         runningHead="Media"
         note="keepsakes pressed between the pages"
@@ -39,7 +40,6 @@ export default async function MediaPage() {
         description="Revisit and manage all pictures attached to your entries"
         today={isDateString(cookieToday) ? cookieToday : undefined}
       />
-
       <MediaGallery initialFiles={files} initialStats={stats} />
     </div>
   );

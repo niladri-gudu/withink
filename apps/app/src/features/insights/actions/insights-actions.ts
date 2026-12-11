@@ -7,7 +7,6 @@ import { getRequestSession } from "@/lib/request-cache";
 import { clampViewerToday } from "@/lib/viewer-today";
 import { handleError } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
-import { LockService } from "@/features/lock/services/lock-service";
 
 import {
   InsightsService,
@@ -34,11 +33,6 @@ export async function getInsightsAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const parsed = insightsArgsSchema.safeParse({ todayStr, timezoneOffset });

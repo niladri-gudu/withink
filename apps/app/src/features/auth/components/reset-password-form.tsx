@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@withink/ui/button";
@@ -17,6 +18,14 @@ import {
   resetPasswordSchema,
   type ResetPasswordInput,
 } from "../validation/auth";
+import {
+  AuthPlate,
+  ErrorBand,
+  FieldLabel,
+  fieldInputClass,
+  PasswordToggle,
+  quietLinkClass,
+} from "./auth-plate";
 
 function ResetPasswordFormContent() {
   const searchParams = useSearchParams();
@@ -76,137 +85,106 @@ function ResetPasswordFormContent() {
   };
 
   return (
-    <div className="bg-card border-border/80 animate-in fade-in mx-auto w-full max-w-md space-y-6 rounded-xl border p-6 shadow-sm duration-300 select-none sm:space-y-8 sm:p-8">
-      <div className="space-y-1.5 text-center sm:text-left">
-        <h1 className="text-h2 text-foreground font-serif font-bold">
-          Reset access.
-        </h1>
-        <p className="text-running-head text-muted-foreground">
-          Set a new key for your notebook
-        </p>
-      </div>
-
-      {globalError && (
-        <div className="bg-destructive/5 border-destructive/20 animate-in fade-in slide-in-from-top-2 rounded-lg border p-3">
-          <p className="text-destructive text-center font-serif text-[10px] tracking-widest uppercase">
-            Warning: {globalError}
-          </p>
+    <AuthPlate
+      title="Choose a new password"
+      subtitle="This is the password that signs you into withink. Your Diary Password is unchanged."
+      footer={
+        <div className="text-center">
+          <Link href={ROUTES.AUTH.LOGIN} className={quietLinkClass}>
+            Back to sign in
+          </Link>
         </div>
+      }
+    >
+      {globalError && (
+        <ErrorBand>
+          <p className="text-body-small text-destructive font-medium">
+            {globalError}
+          </p>
+          <p className="text-caption text-muted-foreground mt-1">
+            Reset links work once and expire after an hour. You can request a
+            new one from the{" "}
+            <Link
+              href={ROUTES.AUTH.FORGOT_PASSWORD}
+              className="text-foreground underline decoration-border underline-offset-4"
+            >
+              forgot password
+            </Link>{" "}
+            page.
+          </p>
+        </ErrorBand>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-        <div className="group relative space-y-1.5">
-          <div className="flex items-end justify-between">
-            <label
-              htmlFor="password"
-              className="text-helper text-muted-foreground/80 ml-1 font-serif tracking-wider"
-            >
-              New Secret Key
-            </label>
-            {errors.password?.message && (
-              <span
-                id="password-error"
-                className="text-destructive animate-in fade-in font-serif text-[10px] tracking-tight uppercase"
-              >
-                {errors.password.message}
-              </span>
-            )}
-          </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+        <div className="space-y-2">
+          <FieldLabel
+            htmlFor="password"
+            error={errors.password?.message}
+            errorId="password-error"
+          >
+            New password
+          </FieldLabel>
           <div className="relative">
             <Input
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="At least 8 characters"
               aria-invalid={!!errors.password}
               aria-describedby={errors.password ? "password-error" : undefined}
-              className={`h-11 px-4 pr-12 text-base ${
-                errors.password
-                  ? "border-destructive/60 focus-visible:ring-destructive/30"
-                  : ""
-              }`}
+              className={fieldInputClass(!!errors.password, "pr-16")}
               {...register("password")}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide secret key" : "Show secret key"}
-              aria-pressed={showPassword}
-              className="text-muted-foreground/60 hover:text-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 flex h-11 w-11 -translate-y-1/2 items-center justify-center self-center font-serif text-xs tracking-wider uppercase transition-colors focus-visible:rounded focus-visible:ring-2 focus-visible:outline-none"
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
+            <PasswordToggle
+              shown={showPassword}
+              onToggle={() => setShowPassword(!showPassword)}
+              labels={{ show: "Show", hide: "Hide" }}
+            />
           </div>
         </div>
 
-        <div className="group relative space-y-1.5">
-          <div className="flex items-end justify-between">
-            <label
-              htmlFor="confirmPassword"
-              className="text-helper text-muted-foreground/80 ml-1 font-serif tracking-wider"
-            >
-              Confirm Secret Key
-            </label>
-            {errors.confirmPassword?.message && (
-              <span
-                id="confirm-password-error"
-                className="text-destructive animate-in fade-in font-serif text-[10px] tracking-tight uppercase"
-              >
-                {errors.confirmPassword.message}
-              </span>
-            )}
-          </div>
+        <div className="space-y-2">
+          <FieldLabel
+            htmlFor="confirmPassword"
+            error={errors.confirmPassword?.message}
+            errorId="confirm-password-error"
+          >
+            Confirm password
+          </FieldLabel>
           <div className="relative">
             <Input
               id="confirmPassword"
               type={showConfirm ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Repeat the new password"
               aria-invalid={!!errors.confirmPassword}
               aria-describedby={
                 errors.confirmPassword ? "confirm-password-error" : undefined
               }
-              className={`h-11 px-4 pr-12 text-base ${
-                errors.confirmPassword
-                  ? "border-destructive/60 focus-visible:ring-destructive/30"
-                  : ""
-              }`}
+              className={fieldInputClass(!!errors.confirmPassword, "pr-16")}
               {...register("confirmPassword")}
             />
-            <button
-              type="button"
-              onClick={() => setShowConfirm(!showConfirm)}
-              aria-label={
-                showConfirm
-                  ? "Hide confirm secret key"
-                  : "Show confirm secret key"
-              }
-              aria-pressed={showConfirm}
-              className="text-muted-foreground/60 hover:text-foreground focus-visible:ring-ring absolute top-1/2 right-1.5 flex h-11 w-11 -translate-y-1/2 items-center justify-center self-center font-serif text-xs tracking-wider uppercase transition-colors focus-visible:rounded focus-visible:ring-2 focus-visible:outline-none"
-            >
-              {showConfirm ? "Hide" : "Show"}
-            </button>
+            <PasswordToggle
+              shown={showConfirm}
+              onToggle={() => setShowConfirm(!showConfirm)}
+              labels={{ show: "Show", hide: "Hide" }}
+            />
           </div>
         </div>
 
-        <div className="pt-2">
-          <Button
-            type="submit"
-            className="relative h-11 w-full cursor-pointer overflow-hidden font-serif text-sm font-medium tracking-[0.15em] uppercase transition-transform hover:scale-[1.01] active:scale-[0.99]"
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <div className="bg-primary absolute inset-0 flex items-center justify-center gap-2">
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                <span>Updating…</span>
-              </div>
-            ) : (
-              "Update Secret"
-            )}
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-11 w-full"
+          disabled={isLoading}
+        >
+          {isLoading && (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+          )}
+          {isLoading ? "Updating…" : "Update password"}
+        </Button>
       </form>
-    </div>
+    </AuthPlate>
   );
 }
 
@@ -214,9 +192,14 @@ export function ResetPasswordForm() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[50vh] items-center justify-center">
-          <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
-        </div>
+        <AuthPlate title="Choose a new password">
+          <div className="flex items-center gap-2.5 py-6">
+            <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
+            <span className="text-body-small text-muted-foreground">
+              Checking your reset link…
+            </span>
+          </div>
+        </AuthPlate>
       }
     >
       <ResetPasswordFormContent />

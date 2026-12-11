@@ -6,6 +6,10 @@ import { r2 } from "@/lib/r2";
 import { getRequestSession } from "@/lib/request-cache";
 import { EntryModel } from "@/features/journal/repositories/entry-model";
 import { EntryRepository } from "@/features/journal/repositories/entry-repository";
+import { NotebookModel } from "@/features/notebooks/repositories/notebook-model";
+import { ExpoPushTokenModel } from "@/features/notifications/repositories/expo-push-token-model";
+import { NotificationSettingsModel } from "@/features/notifications/repositories/notification-settings-model";
+import { PushSubscriptionModel } from "@/features/notifications/repositories/push-subscription-model";
 
 import { deleteAccountAction } from "./settings-actions";
 
@@ -64,13 +68,7 @@ vi.mock("@/features/journal/repositories/entry-repository", () => ({
   },
 }));
 
-// Mock the additional purged collections (lock, encryption settings, feedback)
-vi.mock("@/features/lock/repositories/lock-model", () => ({
-  LockSettingsModel: {
-    deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-  },
-}));
-
+// Mock the additional purged collections (encryption settings, feedback)
 vi.mock("@/features/encryption/repositories/encryption-settings-model", () => ({
   ClientEncryptionSettingsModel: {
     deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
@@ -88,6 +86,37 @@ vi.mock("@/features/letters/repositories/letter-model", () => ({
     deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
   },
 }));
+
+// User-authored notebook names and device push material are also user data.
+vi.mock("@/features/notebooks/repositories/notebook-model", () => ({
+  NotebookModel: {
+    deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
+  },
+}));
+
+vi.mock("@/features/notifications/repositories/expo-push-token-model", () => ({
+  ExpoPushTokenModel: {
+    deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
+  },
+}));
+
+vi.mock(
+  "@/features/notifications/repositories/push-subscription-model",
+  () => ({
+    PushSubscriptionModel: {
+      deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
+    },
+  }),
+);
+
+vi.mock(
+  "@/features/notifications/repositories/notification-settings-model",
+  () => ({
+    NotificationSettingsModel: {
+      deleteMany: vi.fn().mockResolvedValue({ deletedCount: 1 }),
+    },
+  }),
+);
 
 // Billing + Redis are now part of the deletion flow (cancel subscription,
 // erase the billing row, clear per-user caches).
@@ -167,6 +196,20 @@ describe("deleteAccountAction", () => {
 
     // Verify database deletes
     expect(EntryModel.deleteMany).toHaveBeenCalledWith({ userId: mockUserId });
+    // Notebooks and push material are user data too: deleting an account must
+    // not leave user-authored notebook names or device endpoints behind.
+    expect(NotebookModel.deleteMany).toHaveBeenCalledWith({
+      userId: mockUserId,
+    });
+    expect(ExpoPushTokenModel.deleteMany).toHaveBeenCalledWith({
+      userId: mockUserId,
+    });
+    expect(PushSubscriptionModel.deleteMany).toHaveBeenCalledWith({
+      userId: mockUserId,
+    });
+    expect(NotificationSettingsModel.deleteMany).toHaveBeenCalledWith({
+      userId: mockUserId,
+    });
     expect(EntryRepository.invalidateUserEntryCache).toHaveBeenCalledWith(
       mockUserId,
     );

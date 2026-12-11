@@ -11,6 +11,21 @@
  * Used by the `build` npm script. No external dependencies.
  */
 import { spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The Next CLI shipped with THIS workspace.
+ *
+ * Spawning bare `next` with `shell: true` resolves whatever shim happens to be
+ * first on PATH — on developer machines that can be a globally installed
+ * `next@x` that is a different version (and different store) from the one the
+ * workspace depends on. Resolving the local `dist/bin/next` and invoking it
+ * with the current Node binary removes that PATH dependency entirely.
+ */
+const nextBin = join(scriptDir, "..", "node_modules", "next", "dist", "bin", "next");
 
 // Build-time V8 flags propagated to every Node process in the build chain,
 // including Next.js's forked page-data workers (they inherit NODE_OPTIONS).
@@ -29,9 +44,8 @@ process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, ...V8_FLAGS]
 // Next 16 no longer reads NEXT_WORKER_CONCURRENCY. Fewer workers reduce peak
 // aggregate memory pressure; 15 workers crash the worker processes here.
 
-const child = spawn("next", ["build", "--webpack"], {
+const child = spawn(process.execPath, [nextBin, "build", "--webpack"], {
   stdio: "inherit",
-  shell: true,
   env: process.env,
 });
 

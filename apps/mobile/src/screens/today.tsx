@@ -18,8 +18,17 @@ import {
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, EmptyState, Skeleton } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import {
+  Card,
+  Divider,
+  EmptyState,
+  InstrumentHeader,
+  MeridianRule,
+  Skeleton,
+  StatReadout,
+  TickRule,
+} from '@/components/ui';
+import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { readFlashbackHistory } from '@/lib/flashback-history';
 import { useDiary } from '@/providers/diary-provider';
@@ -44,7 +53,7 @@ export function TodayScreen() {
   const yesterday = addDays(today, -1);
   const todayEntry = entries.find((entry) => entry.date === today);
   const yesterdayEntry = entries.find((entry) => entry.date === yesterday);
-  const recent = entries.slice(0, 3);
+  const recent = entries.slice(0, 5);
   const streak = computeCurrentStreak(
     entries.map((entry) => entry.date),
     today,
@@ -81,6 +90,10 @@ export function TodayScreen() {
   const firstName =
     (session?.user.name ?? '').trim().split(/\s+/)[0] || 'Writer';
 
+  const flashbackEntry = flashback
+    ? entries.find((entry) => entry.date === flashback.date)
+    : undefined;
+
   return (
     <Screen>
       <ScrollView
@@ -89,236 +102,238 @@ export function TodayScreen() {
           <RefreshControl
             onRefresh={() => void syncNow()}
             refreshing={syncing}
-            tintColor={theme.foreground}
+            tintColor={theme.accent}
           />
         }
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.greeting}>
-          <ThemedText type="label" themeColor="textSecondary">
-            {formatDisplayDate(today, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </ThemedText>
-          <ThemedText type="subtitle">
-            Good morning,{' '}
-            <ThemedText type="subtitle" themeColor="accent">
-              {firstName}.
-            </ThemedText>
-          </ThemedText>
-          <ThemedText type="hand" themeColor="textSecondary">
-            {firstName}&apos;s page, one day at a time
-          </ThemedText>
-        </View>
-
-        <SyncLine
-          lastSyncedAt={lastSyncedAt}
-          pending={pending}
-          syncNotice={syncNotice}
-          syncState={syncState}
+        <InstrumentHeader
+          readout={
+            <>
+              <ThemedText type="readout" themeColor="textSecondary">
+                {formatDisplayDate(today, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </ThemedText>
+              <ThemedText type="readout" themeColor="textSecondary">
+                ·{' '}
+              </ThemedText>
+              <SyncReadout
+                lastSyncedAt={lastSyncedAt}
+                pending={pending}
+                syncNotice={syncNotice}
+                syncState={syncState}
+              />
+            </>
+          }
+          title={<HeroTitle firstName={firstName} />}
         />
 
+        <View style={styles.todayBlock}>
+          <MeridianRule height={72} nodes={3} />
+          <Pressable
+            accessibilityLabel={
+              todayEntry ? "Open today's entry" : "Write today's entry"
+            }
+            accessibilityRole="button"
+            onPress={() => openEntry(today)}
+            style={({ pressed }) => [styles.todayBody, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <ThemedText type="readout" themeColor="accent">
+              {todayEntry ? 'Today · written' : 'Today · awaiting'}
+            </ThemedText>
+            <ThemedText type="h2" style={styles.todayTitle}>
+              {todayEntry
+                ? todayEntry.title || 'Untitled Reflection'
+                : 'A page waiting to be written'}
+            </ThemedText>
+            <ThemedText
+              numberOfLines={4}
+              type="journal"
+              themeColor="textSecondary"
+            >
+              {todayEntry
+                ? todayEntry.snippet ||
+                  (todayEntry.contentText
+                    ? todayEntry.contentText.slice(0, 220)
+                    : 'This entry is empty. Open it to write your thoughts.')
+                : 'Start with a sentence. The rest will follow.'}
+            </ThemedText>
+            <View style={styles.todayAction}>
+              <ThemedText type="title" themeColor="accent">
+                {todayEntry ? 'Edit entry' : "Write today's entry"}
+              </ThemedText>
+              <Ionicons color={theme.accent} name="arrow-forward" size={16} />
+            </View>
+          </Pressable>
+        </View>
+
         {!loadingData && entries.length === 0 ? (
-          <Card style={styles.restoreCard}>
-            <ThemedText type="smallBold">Restore journal</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
+          <Card style={styles.noticeCard}>
+            <ThemedText type="title">Restore journal</ThemedText>
+            <ThemedText type="body" themeColor="textSecondary">
               This device has no local pages yet. Pull the encrypted archive
               from your account — it stays encrypted until it reaches this
               phone.
             </ThemedText>
-            <Button
-              label="Restore from cloud"
-              loading={syncing}
+            <Pressable
+              accessibilityRole="button"
+              disabled={syncing}
               onPress={() => void syncNow()}
-              variant="secondary"
-            />
+              style={({ pressed }) => [
+                styles.inlineAction,
+                { borderColor: theme.border, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <ThemedText type="title">
+                {syncing ? 'Restoring…' : 'Restore from cloud'}
+              </ThemedText>
+            </Pressable>
           </Card>
         ) : null}
 
-        {!yesterdayEntry && !loadingData ? (
-          <Card style={styles.yesterday}>
-            <ThemedText type="label" themeColor="accent">
-              Yesterday is blank
-            </ThemedText>
-            <ThemedText type="heading">
-              Write yesterday&apos;s reflection
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              It looks like you missed writing yesterday. A few lines are
-              enough to keep the thread.
-            </ThemedText>
-            <Button
-              label="Write yesterday"
-              onPress={() => openEntry(yesterday)}
-              variant="secondary"
-            />
-          </Card>
+        {!yesterdayEntry && !loadingData && entries.length > 0 ? (
+          <Pressable
+            accessibilityLabel="Write yesterday's reflection"
+            accessibilityRole="button"
+            onPress={() => openEntry(yesterday)}
+            style={({ pressed }) => [
+              styles.gapRow,
+              {
+                borderColor: theme.border,
+                backgroundColor: theme.card,
+                opacity: pressed ? 0.65 : 1,
+              },
+            ]}
+          >
+            <View style={styles.flex}>
+              <ThemedText type="readout" themeColor="accent">
+                Yesterday is blank
+              </ThemedText>
+              <ThemedText type="title">Write yesterday&apos;s reflection</ThemedText>
+              <ThemedText type="helper" themeColor="textSecondary">
+                A few lines are enough to keep the thread.
+              </ThemedText>
+            </View>
+            <Ionicons color={theme.tick} name="arrow-forward" size={18} />
+          </Pressable>
         ) : null}
 
-        <Card style={styles.todayCard}>
-          {todayEntry ? (
-            <>
-              <ThemedText type="label" themeColor="textSecondary">
-                Today&apos;s page
-              </ThemedText>
-              <ThemedText type="heading">
-                {todayEntry.title || 'Untitled Reflection'}
-              </ThemedText>
-              <ThemedText
-                numberOfLines={4}
-                type="serif"
-                themeColor="textSecondary"
-              >
-                {todayEntry.snippet ||
-                  (todayEntry.contentText
-                    ? todayEntry.contentText.slice(0, 180)
-                    : 'This entry is empty. Edit to write your thoughts.')}
-              </ThemedText>
-              <Button
-                label="Edit entry"
-                onPress={() => openEntry(today)}
-                variant="secondary"
-              />
-            </>
-          ) : (
-            <>
-              <ThemedText type="label" themeColor="textSecondary">
-                Today
-              </ThemedText>
-              <ThemedText type="heading">
-                A page waiting to be written
-              </ThemedText>
-              <ThemedText type="serif" themeColor="textSecondary">
-                Start with a sentence. The rest will follow.
-              </ThemedText>
-              <Button
-                label="Write today's entry"
-                onPress={() => openEntry(today)}
-              />
-            </>
-          )}
-        </Card>
+        <View style={styles.readouts}>
+          <StatReadout label="Streak" value={`${streak}d`} />
+          <StatReadout label="Pages" value={String(entries.length)} />
+          <StatReadout
+            label="Waiting"
+            value={pending > 0 ? String(pending) : '—'}
+          />
+        </View>
+        <TickRule ticks={7} />
 
-        <View style={[styles.streak, { borderColor: theme.border }]}>
-          <Ionicons color={theme.accent} name="flame-outline" size={22} />
-          <View style={styles.streakText}>
-            <ThemedText type="smallBold">
-              {streak} {streak === 1 ? 'day' : 'days'} in a row
+        {flashback ? (
+          <View style={styles.section}>
+            <View style={styles.flashbackHead}>
+              <ThemedText type="readout" themeColor="textSecondary">
+                Flashback · {flashback.label}
+              </ThemedText>
+            </View>
+            <Pressable
+              accessibilityLabel="Open flashback"
+              accessibilityRole="button"
+              onPress={() => router.push('/flashbacks')}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <ThemedText type="h3">
+                {flashbackEntry?.title || 'A reflection from your archives'}
+              </ThemedText>
+              <ThemedText type="readout" themeColor="textSecondary" style={styles.meta}>
+                {formatDisplayDate(flashback.date, {
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+                {flashbackEntry ? ` / ${flashbackEntry.wordCount} WORDS` : ''}
+              </ThemedText>
+              {flashbackEntry?.snippet ? (
+                <ThemedText
+                  numberOfLines={3}
+                  type="journal"
+                  themeColor="textSecondary"
+                  style={styles.flashbackBody}
+                >
+                  {flashbackEntry.snippet}
+                </ThemedText>
+              ) : null}
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.section}>
+            <ThemedText type="readout" themeColor="textSecondary">
+              Flashbacks
             </ThemedText>
-            <ThemedText type="caption" themeColor="textSecondary">
-              Streaks are a quiet record, never a demand.
+            <ThemedText type="body" themeColor="textSecondary">
+              Once your archive holds older pages, they return here to be re-read.
             </ThemedText>
           </View>
-        </View>
+        )}
 
         <View style={styles.section}>
           <View style={styles.sectionHead}>
-            <ThemedText type="heading">Recent reflections</ThemedText>
+            <ThemedText type="h3">Recent pages</ThemedText>
             <Pressable
               accessibilityRole="button"
+              hitSlop={8}
               onPress={() => router.push('/entries')}
             >
-              <ThemedText type="smallBold" themeColor="accent">
-                View archive
+              <ThemedText type="title" themeColor="accent">
+                The archive
               </ThemedText>
             </Pressable>
           </View>
+          <Divider />
 
           {loadingData && entries.length === 0 ? (
             <View style={styles.skeletonList}>
-              <Skeleton height={64} />
-              <Skeleton height={64} />
-              <Skeleton height={64} />
+              <Skeleton height={48} />
+              <Skeleton height={48} />
+              <Skeleton height={48} />
             </View>
           ) : recent.length === 0 ? (
             <EmptyState
               title="The index is empty"
               body="Today's page starts it."
-              action={
-                <Button
-                  label="Write today's entry"
-                  onPress={() => openEntry(today)}
-                  variant="secondary"
-                />
-              }
             />
           ) : (
-            recent.map((entry, index) => (
+            recent.map((entry) => (
               <Pressable
                 key={entry.date}
                 accessibilityRole="button"
                 onPress={() => openEntry(entry.date)}
                 style={({ pressed }) => [
                   styles.recentRow,
-                  {
-                    borderBottomColor: theme.border,
-                    opacity: pressed ? 0.6 : 1,
-                  },
+                  { borderBottomColor: theme.border, opacity: pressed ? 0.6 : 1 },
                 ]}
               >
-                <ThemedText type="small" themeColor="accent">
-                  {String(index + 1).padStart(2, '0')}
+                <ThemedText type="readout" themeColor="textSecondary" style={styles.recentDate}>
+                  {formatDisplayDate(entry.date, {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
                 </ThemedText>
                 <View style={styles.recentText}>
-                  <ThemedText numberOfLines={1}>
+                  <ThemedText numberOfLines={1} type="title">
                     {entry.title || 'Untitled Reflection'}
                   </ThemedText>
-                  <ThemedText type="caption" themeColor="textSecondary">
-                    {formatDisplayDate(entry.date, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
+                  <ThemedText type="helper" themeColor="textSecondary">
+                    {entry.wordCount} {entry.wordCount === 1 ? 'word' : 'words'}
                   </ThemedText>
                 </View>
                 {entry.mood ? <MoodDot mood={entry.mood} /> : null}
-                <Ionicons
-                  color={theme.mutedForeground}
-                  name="chevron-forward"
-                  size={16}
-                />
               </Pressable>
             ))
           )}
         </View>
-
-        <Card style={styles.flashback}>
-          <View style={styles.flashbackHead}>
-            <Ionicons color={theme.accent} name="sparkles-outline" size={18} />
-            <ThemedText type="label" themeColor="textSecondary">
-              Flashback
-            </ThemedText>
-          </View>
-          {flashback ? (
-            <>
-              <ThemedText type="small" themeColor="accent">
-                {flashback.label}
-              </ThemedText>
-              <ThemedText type="heading">
-                {entries.find((entry) => entry.date === flashback.date)
-                  ?.title || 'A reflection from your archives'}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {formatDisplayDate(flashback.date, {
-                  month: 'long',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
-              </ThemedText>
-              <Button
-                label="Open flashback"
-                onPress={() => router.push('/flashbacks')}
-                variant="ghost"
-              />
-            </>
-          ) : (
-            <ThemedText type="small" themeColor="textSecondary">
-              Flashbacks appear once your archive has older pages to revisit.
-            </ThemedText>
-          )}
-        </Card>
 
         <View style={{ height: Spacing.five }} />
       </ScrollView>
@@ -326,7 +341,19 @@ export function TodayScreen() {
   );
 }
 
-function SyncLine({
+function HeroTitle({ firstName }: { firstName: string }) {
+  const theme = useTheme();
+  return (
+    <>
+      The observatory of{' '}
+      <ThemedText type="hero" style={{ color: theme.accent, fontStyle: 'italic' }}>
+        {firstName}
+      </ThemedText>
+    </>
+  );
+}
+
+function SyncReadout({
   pending,
   syncNotice,
   syncState,
@@ -337,19 +364,29 @@ function SyncLine({
   syncState: string;
   lastSyncedAt: number | null;
 }) {
+  const theme = useTheme();
   const text =
     syncNotice ??
     (pending > 0
-      ? `${pending} ${pending === 1 ? 'change' : 'changes'} waiting to sync.`
+      ? `${pending} ${pending === 1 ? 'change' : 'changes'} waiting`
       : syncState === 'offline'
-        ? 'Offline — changes stay safe on this device.'
+        ? 'Offline · safe on device'
         : lastSyncedAt
-          ? 'Synced.'
-          : 'Sync starts after your first page.');
+          ? 'Synced'
+          : 'Sync starts with your first page');
+  const dot =
+    syncNotice || syncState === 'offline'
+      ? theme.warning
+      : pending > 0
+        ? theme.accent
+        : theme.success;
   return (
-    <ThemedText type="caption" themeColor="textSecondary">
-      {text}
-    </ThemedText>
+    <View style={styles.syncRow}>
+      <View style={[styles.syncDot, { backgroundColor: dot }]} />
+      <ThemedText type="readout" themeColor="textSecondary">
+        {text}
+      </ThemedText>
+    </View>
   );
 }
 
@@ -359,47 +396,89 @@ function MoodDot({ mood }: { mood: number }) {
   return (
     <View
       accessibilityLabel={`Mood ${mood} of 5`}
-      style={[styles.moodDot, { backgroundColor: theme.mood[level].solid }]}
-    />
+      style={[
+        styles.moodDot,
+        {
+          backgroundColor: theme.mood[level].background,
+          borderColor: theme.mood[level].border,
+        },
+      ]}
+    >
+      <View style={[styles.moodDotCore, { backgroundColor: theme.mood[level].solid }]} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: Spacing.three, paddingBottom: Spacing.five },
-  greeting: { gap: Spacing.one, paddingTop: Spacing.four },
-  restoreCard: { gap: Spacing.two },
-  yesterday: { gap: Spacing.two },
-  todayCard: { gap: Spacing.two },
-  streak: {
+  flex: { flex: 1 },
+  content: { paddingBottom: Spacing.five },
+  todayBlock: {
+    flexDirection: 'row',
+    gap: Spacing.three,
+    paddingTop: Spacing.four,
+  },
+  todayBody: { flex: 1, gap: Spacing.two },
+  todayTitle: { marginTop: 2 },
+  todayAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    marginTop: Spacing.one,
+  },
+  noticeCard: { marginTop: Spacing.four, gap: Spacing.two },
+  inlineAction: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.md,
+    paddingHorizontal: Spacing.three,
+  },
+  gapRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
-    paddingVertical: Spacing.three,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginTop: Spacing.three,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.lg,
+    padding: Spacing.three,
   },
-  streakText: { flex: 1, gap: 2 },
-  section: { gap: Spacing.two, marginTop: Spacing.two },
+  readouts: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: Spacing.three,
+    paddingTop: Spacing.five,
+    paddingBottom: Spacing.three,
+  },
+  section: { gap: Spacing.two, paddingTop: Spacing.four },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: Spacing.three,
   },
-  skeletonList: { gap: Spacing.two },
+  flashbackHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flashbackBody: { marginTop: Spacing.one },
+  meta: { marginTop: 2 },
+  skeletonList: { gap: Spacing.three },
   recentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
-    minHeight: 60,
+    minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  recentText: { flex: 1, gap: 2 },
-  moodDot: { width: 10, height: 10, borderRadius: 5 },
-  flashback: { gap: Spacing.two, marginTop: Spacing.two },
-  flashbackHead: {
-    flexDirection: 'row',
+  recentDate: { width: 52 },
+  recentText: { flex: 1, gap: 1 },
+  syncRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  syncDot: { width: 6, height: 6, borderRadius: 3 },
+  moodDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: Spacing.two,
+    justifyContent: 'center',
   },
+  moodDotCore: { width: 6, height: 6, borderRadius: 3 },
 });

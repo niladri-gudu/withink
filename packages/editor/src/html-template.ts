@@ -23,6 +23,13 @@ const EDITOR_CSS = `
   --wi-border: #E0E1E6;
   --wi-code: #F0F0F3;
 }
+/* The WebView's caret and selection follow the theme accent the native host
+   pushes via setTheme (this style element precedes every <script>, so the
+   properties the bridge sets on :root win). */
+:root {
+  caret-color: var(--wi-accent);
+  accent-color: var(--wi-accent);
+}
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -134,7 +141,7 @@ body {
   height: 0;
   pointer-events: none;
 }
-::selection { background: rgba(32, 138, 239, 0.25); }
+::selection { background: var(--wi-selection, rgba(32, 138, 239, 0.25)); }
 `;
 
 /**

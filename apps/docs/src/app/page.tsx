@@ -13,7 +13,7 @@ const SITE_URL =
 export const metadata: Metadata = {
   title: "withink. - your private journal",
   description:
-    "A private, encrypted journal. One entry a day, saved offline and exported anytime as plain text - no trackers, no noise.",
+    "A private, encrypted journal. One entry a day, saved on this device and exported anytime as plain text - no trackers, no noise.",
   alternates: {
     canonical: "/",
   },

@@ -28,7 +28,12 @@ const masterKey = {} as CryptoKey;
 
 describe("JournalSyncService", () => {
   beforeEach(() => {
-    flushMock.mockReset().mockResolvedValue({ succeeded: [], failed: [] });
+    flushMock.mockReset().mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [],
+    });
     syncMock.mockReset().mockResolvedValue(true);
     getAllSyncItemsMock.mockReset().mockResolvedValue([]);
     Object.defineProperty(navigator, "onLine", {
@@ -138,6 +143,32 @@ describe("JournalSyncService", () => {
     expect(syncMock).toHaveBeenCalledTimes(1);
   });
 
+  it("joins an in-flight run into a single pull instead of starting a second", async () => {
+    // The timeline warm-up and the provider's unlock sync can both request a
+    // full sync at once. They must collapse into one network pull (the
+    // single-flight contract the entries gate relies on to avoid re-reading a
+    // half-filled cache).
+    let resolvePull: (ok: boolean) => void = () => {};
+    syncMock.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolvePull = resolve;
+        }),
+    );
+
+    const service = new JournalSyncService();
+    const first = service.requestSync(masterKey);
+    const second = service.requestSync(masterKey);
+    await vi.waitFor(() => {
+      expect(syncMock).toHaveBeenCalledTimes(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(syncMock).toHaveBeenCalledTimes(1);
+
+    resolvePull(true);
+    await Promise.all([first, second]);
+  });
+
   it("resets pending dates once the queue is cleared by a sync", async () => {
     const service = new JournalSyncService();
     service.markPending("2026-01-01");
@@ -146,5 +177,179 @@ describe("JournalSyncService", () => {
     await service.requestPush(masterKey);
 
     expect(service.getStatus("2026-01-01")).toBe("synced");
+  });
+
+  it("never reports synced while the sync queue cannot be read", async () => {
+    const service = new JournalSyncService();
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [],
+      readFailed: true,
+    });
+    getAllSyncItemsMock.mockRejectedValueOnce(new Error("unreadable queue"));
+
+    await service.requestPush(masterKey);
+
+    // A date that was never explicitly marked pending must still not claim a
+    // cloud save when the queue's contents are unknown.
+    expect(service.isQueueStateUnknown()).toBe(true);
+    expect(service.getStatus("2026-01-01")).toBe("pending");
+
+    // Once readable again, a clean queue settles back to synced.
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [],
+      readFailed: false,
+    });
+    getAllSyncItemsMock.mockResolvedValue([]);
+    await service.requestPush(masterKey);
+
+    expect(service.isQueueStateUnknown()).toBe(false);
+    expect(service.getStatus("2026-01-01")).toBe("synced");
+  });
+
+  it("turns a terminal rejection into an honest blocked state, not endless syncing", async () => {
+    getAllSyncItemsMock.mockResolvedValue([
+      { key: "2025-01-01", value: "queued" },
+    ]);
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [
+        {
+          date: "2025-01-01",
+          reason: "This page is beyond your writing window.",
+          code: "invalid",
+        },
+      ],
+    });
+
+    const service = new JournalSyncService();
+    await service.requestPush(masterKey);
+
+    expect(service.getStatus("2025-01-01")).toBe("blocked");
+    expect(service.getBlockedInfo("2025-01-01")).toEqual({
+      reason: "This page is beyond your writing window.",
+      code: "invalid",
+    });
+    expect(service.getBlockedCount()).toBe(1);
+  });
+
+  it("holds a blocked date out of later background pushes", async () => {
+    getAllSyncItemsMock.mockResolvedValue([
+      { key: "2025-01-01", value: "queued" },
+    ]);
+    flushMock.mockResolvedValueOnce({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [
+        {
+          date: "2025-01-01",
+          reason: "Beyond the plan window.",
+          code: "invalid",
+        },
+      ],
+    });
+
+    const service = new JournalSyncService();
+    await service.requestPush(masterKey);
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [],
+    });
+
+    await service.requestPush(masterKey);
+
+    // The second run is told to hold the blocked date; it is not re-sent.
+    const lastCall = flushMock.mock.calls.at(-1);
+    expect(lastCall?.[2]?.hold?.has("2025-01-01")).toBe(true);
+    expect(service.getStatus("2025-01-01")).toBe("blocked");
+  });
+
+  it("keeps a transient failure pending instead of terminal", async () => {
+    getAllSyncItemsMock.mockResolvedValue([
+      { key: "2026-01-01", value: "queued" },
+    ]);
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: ["2026-01-01"],
+      conflicted: [],
+      rejected: [],
+    });
+
+    const service = new JournalSyncService();
+    await service.requestPush(masterKey);
+
+    expect(service.getStatus("2026-01-01")).toBe("pending");
+    expect(service.getBlockedInfo("2026-01-01")).toBeNull();
+  });
+
+  it("lifts a terminal block when the user edits the page again", async () => {
+    getAllSyncItemsMock.mockResolvedValue([
+      { key: "2025-01-01", value: "queued" },
+    ]);
+    flushMock.mockResolvedValue({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [
+        {
+          date: "2025-01-01",
+          reason: "Beyond the plan window.",
+          code: "invalid",
+        },
+      ],
+    });
+
+    const service = new JournalSyncService();
+    await service.requestPush(masterKey);
+    expect(service.getStatus("2025-01-01")).toBe("blocked");
+
+    service.markPending("2025-01-01");
+    expect(service.getStatus("2025-01-01")).toBe("pending");
+  });
+
+  it("recovers when an explicit retry succeeds after a terminal block", async () => {
+    getAllSyncItemsMock.mockResolvedValue([
+      { key: "2025-01-01", value: "queued" },
+    ]);
+    flushMock.mockResolvedValueOnce({
+      succeeded: [],
+      failed: [],
+      conflicted: [],
+      rejected: [
+        {
+          date: "2025-01-01",
+          reason: "Beyond the plan window.",
+          code: "invalid",
+        },
+      ],
+    });
+
+    const service = new JournalSyncService();
+    await service.requestPush(masterKey);
+    expect(service.getStatus("2025-01-01")).toBe("blocked");
+
+    // The plan was upgraded / the user retried: the queue drains.
+    getAllSyncItemsMock.mockResolvedValue([]);
+    flushMock.mockResolvedValue({
+      succeeded: ["2025-01-01"],
+      failed: [],
+      conflicted: [],
+      rejected: [],
+    });
+
+    await service.retryBlocked(masterKey);
+
+    expect(service.getStatus("2025-01-01")).toBe("synced");
+    expect(service.getBlockedCount()).toBe(0);
   });
 });

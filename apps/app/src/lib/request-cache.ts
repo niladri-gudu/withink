@@ -8,15 +8,14 @@ import { getViewerToday } from "@/lib/viewer-today";
 import { EntitlementsService } from "@/features/billing/services/entitlements-service";
 import { EncryptionSettingsRepository } from "@/features/encryption/repositories/encryption-settings-repository";
 import { JournalService } from "@/features/journal/services/journal-service";
-import { LockRepository } from "@/features/lock/repositories/lock-repository";
 import { NotebooksService } from "@/features/notebooks/services/notebook-service";
 
 /**
  * Per-request memoization helpers.
  *
  * React `cache()` dedupes async calls within a single server request, so the
- * layout and the page it wraps share one session lookup / lock-settings read
- * instead of each hitting the database independently.
+ * layout and the page it wraps share one session lookup instead of each
+ * hitting the database independently.
  *
  * NOTE: Server Actions and API route handlers each run in their own request and
  * are intentionally NOT routed through these helpers — they call
@@ -27,10 +26,6 @@ export const getRequestSession = cache(async () => {
   return await auth.api.getSession({
     headers: await headers(),
   });
-});
-
-export const getRequestLockSettings = cache(async (userId: string) => {
-  return await LockRepository.getSettings(userId);
 });
 
 /**

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BusinessRuleError } from "@/server/errors";
+
+import { EntryRepository } from "../repositories/entry-repository";
+import { JournalService } from "./journal-service";
+
 // Mock the repository layer — service rules are under test, not persistence.
 vi.mock("../repositories/entry-repository", () => ({
   EntryRepository: {
@@ -7,11 +12,6 @@ vi.mock("../repositories/entry-repository", () => ({
     saveEntry: vi.fn(),
   },
 }));
-
-import { EntryRepository } from "../repositories/entry-repository";
-import { JournalService } from "./journal-service";
-
-import { BusinessRuleError } from "@/server/errors";
 
 const mockedGetEntry = vi.mocked(EntryRepository.getEntry);
 const mockedSaveEntry = vi.mocked(EntryRepository.saveEntry);
@@ -90,6 +90,7 @@ describe("JournalService.saveJournalEntry writing window", () => {
       "2015-03-02",
       expect.anything(),
       TODAY,
+      { baseRev: undefined, restore: undefined },
     );
     expect(result).toBeDefined();
   });

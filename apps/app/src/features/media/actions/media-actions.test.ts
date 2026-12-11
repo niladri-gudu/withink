@@ -11,13 +11,6 @@ import {
   findEntryForMediaAction,
 } from "./media-actions";
 
-// Mock LockService
-vi.mock("@/features/lock/services/lock-service", () => ({
-  LockService: {
-    isSessionUnlocked: vi.fn().mockResolvedValue(true),
-  },
-}));
-
 // Mock billing entitlements (per-tier media storage quota source)
 vi.mock("@/features/billing/services/entitlements-service", () => ({
   EntitlementsService: {

@@ -14,7 +14,25 @@ import {
 import { addDays, getLocalDateString, isDateString } from "@/lib/utils/date";
 import { serialize } from "@/lib/utils/serialize";
 
+import { EntryConflictError } from "./entry-conflict";
 import { EntryModel, type IEntry } from "./entry-model";
+
+/** Only live (non-tombstoned) entries are visible to reads and exports. */
+const LIVE = { deletedAt: null } as const;
+
+/** Normalize a legacy row (no `rev`) to revision 0 for comparisons. */
+function revOf(entry: { rev?: number } | null | undefined): number {
+  return typeof entry?.rev === "number" ? entry.rev : 0;
+}
+
+/** Mongo duplicate-key (E11000) — a tombstone won the upsert race. */
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: number }).code === 11000
+  );
+}
 
 const HOT_ENTRY_CACHE_TTL_SECONDS = 120;
 const ARCHIVE_ENTRY_CACHE_TTL_SECONDS = 7200;
@@ -122,7 +140,9 @@ export class EntryRepository {
 
     // 2. Fallback to MongoDB
     await connectDB();
-    const entry = await (EntryModel as any).findOne({ userId, date }).lean(); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const entry = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .findOne({ userId, date, ...LIVE })
+      .lean();
     const serializedEntry = serialize(entry);
 
     // 3. Cache the result (including confirmed-empty days via the sentinel)
@@ -136,38 +156,171 @@ export class EntryRepository {
     return serializedEntry;
   }
 
+  /**
+   * Persists an entry with optional optimistic concurrency.
+   *
+   * `baseRev` is the server revision the client's edit is based on. When it is
+   * present, the write is applied only if the row is still alive and at that
+   * revision; otherwise `EntryConflictError` is thrown so the caller can pull
+   * and resolve explicitly. A brand-new local entry omits `baseRev`. The
+   * legacy path (no `baseRev`, older clients) keeps last-write-wins but can
+   * never overwrite a deletion tombstone.
+   */
   static async saveEntry(
     userId: string,
     date: string,
     data: Partial<Omit<IEntry, "userId" | "date">>,
     localToday?: string,
+    options?: { baseRev?: number; restore?: boolean },
   ): Promise<IEntry> {
     await connectDB();
+    const model = EntryModel as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const baseRev = options?.baseRev;
+    const restore = options?.restore === true;
 
-    // 1. Save or update in MongoDB
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const entry = await (EntryModel as any).findOneAndUpdate(
-      { userId, date },
-      {
-        $set: data,
-        $setOnInsert: { userId, date },
-      },
-      { upsert: true, new: true, lean: true },
-    );
+    // Read the row (including tombstones) to decide the write shape. The
+    // atomic filters below — not this read — are the real race guard.
+    const current = await model.findOne({ userId, date }).lean();
+    const currentRev = revOf(current);
 
+    if (current?.deletedAt && !restore) {
+      throw new EntryConflictError(
+        "deleted",
+        currentRev,
+        "This entry was deleted on another device. Pull the latest and try again.",
+      );
+    }
+
+    if (baseRev !== undefined && !restore) {
+      if (!current || current.deletedAt) {
+        throw new EntryConflictError(
+          current?.deletedAt ? "deleted" : "conflict",
+          currentRev,
+          current?.deletedAt
+            ? "This entry was deleted on another device. Pull the latest and try again."
+            : "This entry changed on another device. Pull the latest and try again.",
+        );
+      }
+      if (currentRev !== baseRev) {
+        throw new EntryConflictError(
+          "conflict",
+          currentRev,
+          "This entry changed on another device. Pull the latest and try again.",
+        );
+      }
+
+      const updated = await model.findOneAndUpdate(
+        { userId, date, ...LIVE, rev: baseRev },
+        { $set: data, $inc: { rev: 1 } },
+        { new: true, lean: true },
+      );
+      if (!updated) {
+        // Another writer won between the read and the conditional update.
+        const latest = await model.findOne({ userId, date }).lean();
+        throw new EntryConflictError(
+          latest?.deletedAt ? "deleted" : "conflict",
+          revOf(latest),
+          latest?.deletedAt
+            ? "This entry was deleted on another device. Pull the latest and try again."
+            : "This entry changed on another device. Pull the latest and try again.",
+        );
+      }
+      return await this.commitSavedEntry(userId, updated, date, localToday);
+    }
+
+    if (restore) {
+      // Explicit restoration of a tombstoned entry. Only allowed over the
+      // revision the client saw (or when no tombstone exists). A restore must
+      // never silently clobber a newer *live* edit on another device.
+      if (current && !current.deletedAt && baseRev !== undefined) {
+        if (currentRev !== baseRev) {
+          throw new EntryConflictError(
+            "conflict",
+            currentRev,
+            "This entry changed on another device. Pull the latest and try again.",
+          );
+        }
+      }
+      const filter = current?.deletedAt
+        ? { userId, date, rev: baseRev ?? currentRev, deletedAt: { $ne: null } }
+        : { userId, date };
+      const updated = await model.findOneAndUpdate(
+        filter,
+        {
+          $set: { ...data, deletedAt: null },
+          $setOnInsert: { userId, date },
+          $inc: { rev: 1 },
+        },
+        { new: true, upsert: !current?.deletedAt, lean: true },
+      );
+      if (!updated) {
+        const latest = await model.findOne({ userId, date }).lean();
+        throw new EntryConflictError(
+          "conflict",
+          revOf(latest),
+          "This entry changed on another device. Pull the latest and try again.",
+        );
+      }
+      return await this.commitSavedEntry(userId, updated, date, localToday);
+    }
+
+    // Legacy/no-baseRev path: last-write-wins for older clients, but never
+    // over a tombstone. The filter keeps deleted rows from matching; a
+    // duplicate-key result means a tombstone appeared during the race.
+    try {
+      const updated = await model.findOneAndUpdate(
+        { userId, date, ...LIVE },
+        {
+          $set: data,
+          $setOnInsert: { userId, date },
+          $inc: { rev: 1 },
+        },
+        { new: true, upsert: true, lean: true },
+      );
+      return await this.commitSavedEntry(userId, updated, date, localToday);
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        const latest = await model.findOne({ userId, date }).lean();
+        throw new EntryConflictError(
+          "deleted",
+          revOf(latest),
+          "This entry was deleted on another device. Pull the latest and try again.",
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** Shared post-write cache maintenance for every successful save path. */
+  private static async commitSavedEntry(
+    userId: string,
+    entry: IEntry,
+    date: string,
+    localToday?: string,
+  ): Promise<IEntry> {
     const serializedEntry = serialize(entry);
-
-    // 2. Invalidate old cached structures by incrementing the version. The
-    //    INCR return value is the new version — no follow-up GET round trip.
     const newVersion = await this.invalidateUserEntryCache(userId);
-
-    // 3. Eagerly write the newly saved entry to hot cache under the new version
     const resolvedVersion = newVersion ?? 1;
     const newCacheKey = `entries:${userId}:v${resolvedVersion}:entry:${date}`;
     const ttl = getEntryCacheTtlSeconds(date, localToday);
     await setCachedValue(newCacheKey, serializedEntry, ttl);
-
     return serializedEntry;
+  }
+
+  /**
+   * Reads an entry including deletion tombstones. Used by the sync engine to
+   * classify a rejected push (conflict vs deleted) without exposing deleted
+   * content to normal reads.
+   */
+  static async getEntryIncludingDeleted(
+    userId: string,
+    date: string,
+  ): Promise<IEntry | null> {
+    await connectDB();
+    const entry = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .findOne({ userId, date })
+      .lean();
+    return serialize(entry);
   }
 
   private static async findEntriesPage(
@@ -206,7 +359,7 @@ export class EntryRepository {
   ): Promise<{ entries: IEntry[]; total: number }> {
     await connectDB();
 
-    const query: any = { userId }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const query: any = { userId, ...LIVE }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
     if (filters?.mood) {
       query.mood = filters.mood;
@@ -281,7 +434,10 @@ export class EntryRepository {
     await connectDB();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const docs = await (EntryModel as any)
-      .find({ userId }, { date: 1, wordCount: 1, mood: 1, createdAt: 1 })
+      .find(
+        { userId, ...LIVE },
+        { date: 1, wordCount: 1, mood: 1, createdAt: 1 },
+      )
       .sort({ date: 1 })
       .lean();
     return docs as EntryInsightsMeta[];
@@ -306,7 +462,7 @@ export class EntryRepository {
     await connectDB();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const statsArray = await (EntryModel as any).aggregate([
-      { $match: { userId } },
+      { $match: { userId, ...LIVE } },
       {
         $group: {
           _id: null,
@@ -356,7 +512,7 @@ export class EntryRepository {
     await connectDB();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const dates = await (EntryModel as any)
-      .find({ userId }, { date: 1, mood: 1, wordCount: 1 })
+      .find({ userId, ...LIVE }, { date: 1, mood: 1, wordCount: 1 })
       .sort({ date: -1 })
       .lean();
     const serializedResult = serialize(dates);
@@ -372,7 +528,7 @@ export class EntryRepository {
   static async getAllEntries(userId: string): Promise<IEntry[]> {
     await connectDB();
     const entries = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .find({ userId })
+      .find({ userId, ...LIVE })
       .sort({ date: 1 })
       .lean();
     return serialize(entries);
@@ -388,7 +544,7 @@ export class EntryRepository {
     await connectDB();
     const entries = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
       .find(
-        { userId },
+        { userId, ...LIVE },
         {
           date: 1,
           title: 1,
@@ -404,23 +560,42 @@ export class EntryRepository {
     return serialize(entries);
   }
 
-  static async getSyncList(
-    userId: string,
-  ): Promise<{ date: string; updatedAt: Date }[]> {
+  static async getSyncList(userId: string): Promise<
+    {
+      date: string;
+      updatedAt: Date;
+      rev: number;
+      deletedAt: Date | null;
+    }[]
+  > {
     // Version-keyed like every other list read, so any save/delete invalidates
     // it automatically. This is on the background-sync hot path (called on
     // every pull), so a stale short-TTL read beats a full Mongo scan.
     const version = await this.getUserEntryVersion(userId);
     const cacheKey = `entries:${userId}:v${version}:sync-list`;
-    const cached =
-      await getCachedValue<{ date: string; updatedAt: string }[]>(cacheKey);
+    const cached = await getCachedValue<
+      {
+        date: string;
+        updatedAt: string;
+        rev: number;
+        deletedAt: string | null;
+      }[]
+    >(cacheKey);
     if (cached !== null) {
-      return cached as unknown as { date: string; updatedAt: Date }[];
+      return cached as unknown as {
+        date: string;
+        updatedAt: Date;
+        rev: number;
+        deletedAt: Date | null;
+      }[];
     }
 
     await connectDB();
+    // Deliberately includes tombstones: other devices must learn about the
+    // deletion from the manifest so they can purge their local copy even if
+    // they reconnect long after the delete.
     const entries = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .find({ userId }, { date: 1, updatedAt: 1 })
+      .find({ userId }, { date: 1, updatedAt: 1, rev: 1, deletedAt: 1 })
       .sort({ date: -1 })
       .lean();
     const serializedResult = serialize(entries);
@@ -428,17 +603,56 @@ export class EntryRepository {
     return serializedResult;
   }
 
-  static async deleteEntry(userId: string, date: string): Promise<boolean> {
+  /**
+   * Soft-deletes an entry by stamping a deletion tombstone and clearing its
+   * content. The tombstone keeps the `(userId, date)` unique row alive so a
+   * stale queued push can be recognised and rejected instead of re-creating
+   * the entry. Idempotent: deleting an already-deleted or missing entry is a
+   * safe no-op that returns false.
+   */
+  static async deleteEntry(
+    userId: string,
+    date: string,
+    deletedAt: Date = new Date(),
+  ): Promise<boolean> {
     await connectDB();
 
-    const result = await (EntryModel as any).deleteOne({ userId, date }); // eslint-disable-line @typescript-eslint/no-explicit-any
-    const deleted = (result.deletedCount || 0) > 0;
+    const updated = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .findOneAndUpdate(
+        { userId, date, ...LIVE },
+        {
+          $set: {
+            deletedAt,
+            // Do not retain deleted journal content in a "deleted" row.
+            title: "",
+            contentHtml: "",
+            contentText: "",
+            contentJson: "",
+            wordCount: 0,
+            mood: null,
+          },
+          $inc: { rev: 1 },
+        },
+        { new: true, lean: true },
+      );
 
-    if (deleted) {
-      await this.invalidateUserEntryCache(userId);
-    }
+    if (!updated) return false;
 
-    return deleted;
+    await this.invalidateUserEntryCache(userId);
+    return true;
+  }
+
+  /**
+   * Removes tombstones older than the retention cutoff. Callers must use a
+   * window comfortably longer than any device's realistic offline period;
+   * purging too early would let a stale device resurrect an entry.
+   */
+  static async purgeTombstones(olderThan: Date): Promise<number> {
+    await connectDB();
+    const result = await (EntryModel as Model<IEntry>).deleteMany({
+      deletedAt: { $ne: null, $lt: olderThan },
+    });
+    return result?.deletedCount ?? 0;
   }
 
   // ---------------------------------------------------------------------
@@ -458,6 +672,7 @@ export class EntryRepository {
     const count = await (EntryModel as Model<IEntry>).countDocuments({
       userId,
       notebookId,
+      ...LIVE,
     });
     return count;
   }
@@ -486,7 +701,7 @@ export class EntryRepository {
       count: number;
       lastWrittenAt: Date | null;
     }>([
-      { $match: { userId: { $eq: userId } } },
+      { $match: { userId: { $eq: userId }, ...LIVE } },
       {
         $group: {
           _id: "$notebookId",
@@ -533,7 +748,7 @@ export class EntryRepository {
     if (dates.length === 0) return [];
     await connectDB();
     const entries = await (EntryModel as any) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .find({ userId, date: { $in: dates } })
+      .find({ userId, date: { $in: dates }, ...LIVE })
       .lean();
     return serialize(entries);
   }
@@ -549,7 +764,7 @@ export class EntryRepository {
   ): Promise<number> {
     await connectDB();
     const result = await (EntryModel as Model<IEntry>).updateMany(
-      { userId, notebookId: null },
+      { userId, notebookId: null, ...LIVE },
       { $set: { notebookId: defaultNotebookId } },
     );
     return result?.modifiedCount ?? 0;
@@ -568,7 +783,7 @@ export class EntryRepository {
   ): Promise<boolean> {
     await connectDB();
     const updated = await (EntryModel as Model<IEntry>).findOneAndUpdate(
-      { userId, date },
+      { userId, date, ...LIVE },
       { $set: { notebookId } },
       { new: true },
     );

@@ -20,7 +20,9 @@ export interface Entitlements {
   mediaStorageBytes: number;
   /**
    * Concurrent signed-in sessions. Signing in beyond this soft-kicks the
-   * oldest session; Infinity = unlimited devices.
+   * oldest session; Infinity = unlimited devices. This is the only device
+   * limit in the matrix — automatic encrypted cloud backup is included on
+   * every plan, including Free.
    */
   maxConcurrentSessions: number;
   /**
@@ -31,15 +33,16 @@ export interface Entitlements {
   /** Simultaneously sealed letters to the future. */
   futureLetterLimit: number;
   /**
-   * Curated color palettes beyond the standard Desk/Dusk world (Plus and
-   * up). Existing selections are grandfathered on downgrade — only new
-   * selection is gated.
+   * Curated color palettes beyond the standard Midnight sky (Plus and up:
+   * Aurora, Ember and Lunar). Existing selections are grandfathered on
+   * downgrade — only new selection is gated.
    */
   curatedThemes: boolean;
   /**
-   * Pro appearance extras on top of curatedThemes: curated font pairings
-   * and accent variants. Existing selections are grandfathered on
-   * downgrade — only new selection is gated.
+   * Pro appearance extras on top of curatedThemes: the Dusk sky, every
+   * non-default journal and interface face, and accent variants. Existing
+   * selections are grandfathered on downgrade — only new selection is
+   * gated.
    */
   proAppearance: boolean;
 }

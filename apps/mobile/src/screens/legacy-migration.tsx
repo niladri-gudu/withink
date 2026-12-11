@@ -180,7 +180,9 @@ export function LegacyMigrationScreen() {
         <Button
           disabled={busy}
           label="Sign out"
-          onPress={() => void signOut()}
+          onPress={() =>
+            void signOut().catch((err) => setError(describeError(err)))
+          }
           variant="secondary"
         />
       </ScrollView>

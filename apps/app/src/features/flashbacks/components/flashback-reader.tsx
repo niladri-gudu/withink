@@ -3,26 +3,27 @@
 import type { ComponentPropsWithoutRef, ComponentType } from "react";
 import Link from "next/link";
 import { Button } from "@withink/ui/button";
-import { Card, CardContent, CardHeader } from "@withink/ui/card";
 import { Skeleton } from "@withink/ui/skeleton";
 import { cn } from "@withink/utils";
 import {
   Angry,
   ArrowLeft,
   Frown,
-  History,
   MailOpen,
   Meh,
   RefreshCw,
   Reply,
   Smile,
   SmilePlus,
-  Type,
 } from "lucide-react";
 
 import { ROUTES } from "@/constants/routes";
+import { moodLabel } from "@/lib/moods";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { PageHeader } from "@/features/app-shell/components/page-header";
+
+import { resolvePreviousFlashbackDay } from "../lib/previous-day";
+import { yearsBetween } from "./flashback-card-content";
 
 const moodIcons: Record<number, ComponentType<{ className?: string }>> = {
   1: Angry,
@@ -30,14 +31,6 @@ const moodIcons: Record<number, ComponentType<{ className?: string }>> = {
   3: Meh,
   4: Smile,
   5: SmilePlus,
-};
-
-const moodLabels: Record<number, string> = {
-  1: "Angry",
-  2: "Sad",
-  3: "Neutral",
-  4: "Happy",
-  5: "Radiant",
 };
 
 const moodColors: Record<number, string> = {
@@ -71,13 +64,25 @@ interface FlashbackReaderProps {
   error?: string | null;
   /** Retry the failed load (shown only with `error` and `onRetry`). */
   onRetry?: () => void;
+  /**
+   * Every date with a page, when known. The Previous-day control only points
+   * at a day that actually has a page, so it never dead-ends into an empty or
+   * sealed day.
+   */
+  knownDates?: string[];
+}
+
+function todayHref(localToday: string) {
+  return `${ROUTES.APP.ENTRY(localToday)}?today=${localToday}` as unknown as ComponentPropsWithoutRef<
+    typeof Link
+  >["href"];
 }
 
 /**
  * Presentational flashback reader shared by the server-entry path
  * (`FlashbackView`) and the local-first path (`FlashbackViewLocal`). Owns the
- * empty state, the memory card, and the refresh affordance; the caller owns
- * where the memory comes from.
+ * header, empty and error states, the editorial entry plate, and the
+ * "show another" affordance; the caller owns where the memory comes from.
  */
 export function FlashbackReader({
   entry,
@@ -88,232 +93,283 @@ export function FlashbackReader({
   isRefreshing = false,
   error = null,
   onRetry,
+  knownDates,
 }: FlashbackReaderProps) {
+  const header = (suffix?: string) => (
+    <PageHeader
+      runningHead="Flashbacks"
+      title="The"
+      accent="flashbacks."
+      description={suffix}
+      today={localToday}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          {onRefresh && (
+            <Button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              variant="outline"
+              className="h-11 gap-1.5 sm:h-10"
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
+                aria-hidden="true"
+              />
+              Show another
+            </Button>
+          )}
+          <Button asChild variant="ghost" className="h-11 gap-1.5 sm:h-10">
+            <Link href={ROUTES.APP.DASHBOARD}>
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Today
+            </Link>
+          </Button>
+        </div>
+      }
+    />
+  );
+
   if (loading) {
     return (
-      <div className="animate-in fade-in w-full space-y-8 duration-300">
-        <PageHeader
-          runningHead="Flashbacks"
-          note="memories find their way back"
-          title="Past"
-          accent="flashbacks."
-          today={localToday}
-        />
-        <Card className="border-border border p-6">
-          <div className="space-y-4">
+      <div className="w-full space-y-8" aria-busy="true">
+        {header()}
+        <div className="border-border flex flex-col gap-8 border-t pt-8 lg:grid lg:grid-cols-[9rem_minmax(0,1fr)] lg:gap-12">
+          <div className="space-y-3">
+            <Skeleton className="h-16 w-24" />
+            <Skeleton className="h-3 w-28" />
             <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-5 w-56" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-2/3" />
           </div>
-        </Card>
+          <div className="space-y-4">
+            <Skeleton className="h-9 w-3/4" />
+            <div className="space-y-3 pt-3">
+              {[100, 96, 90, 100, 84, 92, 60].map((w, i) => (
+                <Skeleton key={i} className="h-5" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (!entry) {
     return (
-      <div className="animate-in fade-in w-full space-y-6 duration-300">
-        <PageHeader
-          runningHead="Flashbacks"
-          note="memories find their way back"
-          title="Past"
-          accent="flashbacks."
-          description="Reconnect with your past reflections"
-          today={localToday}
-          action={
-            <Button
-              asChild
-              variant="ghost"
-              className="cursor-pointer gap-1.5 font-serif text-xs tracking-[0.16em] uppercase"
-            >
-              <Link href={ROUTES.APP.DASHBOARD}>
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Dashboard</span>
-              </Link>
-            </Button>
-          }
-        />
+      <div className="w-full space-y-8">
+        {header("Reconnect with a day you have already lived.")}
 
-        {error ? (
-          <Card className="border-border border" role="alert">
-            <CardContent className="flex flex-col items-center justify-center space-y-6 py-20 text-center">
-              <div className="bg-muted/20 text-muted-foreground border-border/10 mx-auto flex h-16 w-16 items-center justify-center rounded-xl border">
-                <History className="h-8 w-8" />
-              </div>
-              <div className="max-w-md space-y-2">
-                <span className="text-running-head text-accent/70 block">
-                  Flashback
-                </span>
-                <h2 className="text-foreground font-serif text-2xl font-bold tracking-tight">
-                  This memory slipped out of reach
-                </h2>
-                <p className="text-body-small text-muted-foreground leading-relaxed">
-                  {error}
-                </p>
-              </div>
-              {onRetry && (
-                <Button
-                  onClick={onRetry}
-                  disabled={isRefreshing}
-                  variant="outline"
-                  className="h-11 cursor-pointer gap-1.5 px-6"
-                >
-                  <RefreshCw
-                    className={cn("h-4 w-4", isRefreshing && "animate-spin")}
-                  />
-                  Try again
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-border border">
-            <CardContent className="flex flex-col items-center justify-center space-y-6 py-20 text-center">
-              <div className="bg-muted/20 text-muted-foreground border-border/10 mx-auto flex h-16 w-16 items-center justify-center rounded-xl border">
-                <MailOpen className="h-8 w-8" />
-              </div>
-              <div className="max-w-md space-y-2">
-                <span className="text-running-head text-accent/70 block">
-                  Flashback
-                </span>
-                <h2 className="text-foreground font-serif text-2xl font-bold tracking-tight">
-                  No memories from the past yet
-                </h2>
-                <p className="text-body-small text-muted-foreground leading-relaxed">
-                  Once you write entries and let them settle, Withink will float
-                  historical memories back to you here.
-                </p>
-              </div>
-              <Button asChild className="cursor-pointer px-6">
-                <Link
-                  href={
-                    `${ROUTES.APP.ENTRY(localToday)}?today=${localToday}` as unknown as ComponentPropsWithoutRef<
-                      typeof Link
-                    >["href"]
-                  }
-                >
-                  <Reply className="mr-2 h-4 w-4" />
-                  Write Today
+        <div
+          role={error ? "alert" : undefined}
+          className="border-border relative isolate overflow-hidden border-t px-2 py-20 text-center sm:px-6"
+        >
+          <div
+            aria-hidden="true"
+            className="observation-field absolute inset-0 -z-10 opacity-80"
+          />
+          <span className="border-border bg-card text-muted-foreground mx-auto flex h-11 w-11 items-center justify-center rounded-lg border">
+            {error ? (
+              <RefreshCw className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <MailOpen className="h-5 w-5" aria-hidden="true" />
+            )}
+          </span>
+          <h2 className="text-h2 text-foreground mx-auto mt-4 max-w-[22ch]">
+            {error ? "This memory slipped out of reach" : "No flashbacks yet"}
+          </h2>
+          <p className="text-body text-muted-foreground mx-auto mt-2 max-w-[48ch]">
+            {error
+              ? error
+              : "Flashbacks return entries from days already written. Once today has settled into the archive, they will begin to surface here."}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            {error && onRetry ? (
+              <Button
+                onClick={onRetry}
+                disabled={isRefreshing}
+                className="h-11 gap-1.5 px-5"
+              >
+                <RefreshCw
+                  className={cn("h-4 w-4", isRefreshing && "animate-spin")}
+                  aria-hidden="true"
+                />
+                Try again
+              </Button>
+            ) : (
+              <Button asChild className="h-11 gap-1.5 px-5">
+                <Link href={todayHref(localToday)}>
+                  <Reply className="h-4 w-4" aria-hidden="true" />
+                  Write today
                 </Link>
               </Button>
-            </CardContent>
-          </Card>
-        )}
+            )}
+            <Button asChild variant="outline" className="h-11">
+              <Link href={ROUTES.APP.ENTRIES}>View the timeline</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
 
-  const MoodIcon = (entry.mood && moodIcons[entry.mood]) || null;
+  const MoodIcon = entry.mood ? moodIcons[entry.mood] : null;
   const moodColorClass = entry.mood
     ? moodColors[entry.mood]
-    : "text-muted-foreground/60 bg-muted/10 border-border/10";
-  const moodText = entry.mood ? moodLabels[entry.mood] : "Unmooded";
+    : "text-muted-foreground border-border";
+  const moodText = moodLabel(entry.mood) ?? "No mood";
+  const [, , day] = entry.date.split("-").map(Number);
+  const yearsAgo = yearsBetween(entry.date, localToday);
+  const isAnniversary = label.startsWith("Exactly");
+  // Month/year/leap-safe, and only offered when that day actually has a page
+  // (callers that do not know the archive fall back to the calendar rule).
+  const previous = resolvePreviousFlashbackDay(entry.date, knownDates);
 
   return (
-    <div className="animate-in fade-in w-full space-y-8 duration-300">
-      <PageHeader
-        runningHead="Flashbacks"
-        note={
-          label
-            ? `this date, one year past — ${label}`
-            : "this date, one year past"
-        }
-        title="Past"
-        accent="flashbacks."
-        today={localToday}
-        description={`Written on ${formatDisplayDate(entry.date, {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-        })}`}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {onRefresh && (
-              <Button
-                onClick={onRefresh}
-                disabled={isRefreshing}
-                variant="outline"
-                className="hover:bg-muted/10 animate-in fade-in h-11 shrink-0 cursor-pointer gap-1.5 px-3.5 font-serif text-xs tracking-[0.16em] uppercase duration-300 sm:h-10 sm:px-4"
-              >
-                <RefreshCw
-                  className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
-                />
-                <span>Show another</span>
-              </Button>
-            )}
+    <div className="w-full space-y-8">
+      {header(
+        error
+          ? error
+          : "A day from your own archive, returning to the same sky.",
+      )}
 
-            <Button
-              asChild
-              variant="ghost"
-              className="hover:bg-muted/10 h-11 shrink-0 cursor-pointer gap-1.5 px-3.5 font-serif text-xs tracking-[0.16em] uppercase sm:h-10 sm:px-4"
-            >
-              <Link href={ROUTES.APP.DASHBOARD}>
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Home</span>
-              </Link>
-            </Button>
-          </div>
-        }
-      />
-
-      <Card
+      <article
         aria-busy={isRefreshing}
         aria-live="polite"
         className={cn(
-          "border-border w-full rounded-[0.75rem] border transition-[opacity,scale,filter] duration-300",
-          isRefreshing && "scale-[0.99] opacity-60 blur-[1px]",
+          "border-border border-t pt-8 transition-[opacity,filter] duration-300",
+          isRefreshing && "opacity-50",
         )}
       >
-        <CardHeader className="border-border/10 flex flex-row items-center justify-between gap-4 border-b pb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-running-head text-muted-foreground/60">
-              Mood
-            </span>
-            <div
-              className={cn(
-                "flex items-center gap-1 rounded-full border px-3 py-1 font-serif text-xs font-bold",
-                moodColorClass,
-              )}
-            >
-              {MoodIcon && <MoodIcon className="mr-1 h-3.5 w-3.5" />}
-              {moodText}
-            </div>
-          </div>
-          <div className="text-muted-foreground/70 flex items-center gap-1.5 font-serif text-xs font-semibold">
-            <Type className="h-3.5 w-3.5" />
-            <span>{entry.wordCount} words</span>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-6 px-5 pt-7 pb-9 sm:px-10 sm:pt-8 sm:pb-10">
-          <h2 className="text-foreground border-border/10 border-b pb-3 font-serif text-2xl font-bold tracking-tight uppercase sm:text-3xl">
-            {entry.title || "Untitled Memory"}
-          </h2>
-
-          <div className="relative pt-2">
-            {entry.contentHtml ? (
-              <div
-                className="prose prose-stone dark:prose-invert text-foreground/90 max-w-none font-serif leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: entry.contentHtml }}
-              />
-            ) : entry.contentText ? (
-              <div className="text-foreground/90 font-serif text-base leading-relaxed whitespace-pre-wrap sm:text-lg">
-                {entry.contentText}
-              </div>
-            ) : (
-              <p className="text-muted-foreground/60 font-serif text-base leading-relaxed italic sm:text-lg">
-                This memory is quiet, but it is still yours to revisit.
+        <div className="grid gap-8 lg:grid-cols-[9rem_minmax(0,1fr)] lg:gap-12">
+          {/* The date, plotted in the margin: the memory's own anchor */}
+          <aside className="flex flex-row items-end gap-5 lg:sticky lg:top-10 lg:flex-col lg:items-start lg:self-start">
+            <div>
+              <time
+                dateTime={entry.date}
+                className="text-foreground block font-serif text-6xl leading-none font-semibold tracking-[-0.04em] tabular-nums lg:text-7xl"
+              >
+                {String(day ?? 0).padStart(2, "0")}
+              </time>
+              <p className="text-readout text-muted-foreground mt-2 tabular-nums">
+                {formatDisplayDate(entry.date, {
+                  month: "long",
+                  weekday: "long",
+                })}
+                <br />
+                {entry.date.slice(0, 4)}
               </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
 
-      <p className="text-muted-foreground/60 font-hand py-4 text-center text-xl">
-        Withink resurfaces one memory at a time so reflection stays gentle.
+            <div className="space-y-2 lg:mt-4 lg:w-full">
+              <p className="text-readout text-foreground border-accent border-l-2 pl-2.5">
+                {yearsAgo > 0
+                  ? isAnniversary
+                    ? `Exactly ${yearsAgo} ${yearsAgo === 1 ? "year" : "years"} ago`
+                    : `${yearsAgo} ${yearsAgo === 1 ? "year" : "years"} ago`
+                  : "This year"}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-sans text-xs font-medium",
+                    moodColorClass,
+                  )}
+                >
+                  {MoodIcon && (
+                    <MoodIcon className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {moodText}
+                </span>
+                <span className="text-readout text-muted-foreground tabular-nums">
+                  {entry.wordCount} {entry.wordCount === 1 ? "word" : "words"}
+                </span>
+              </div>
+            </div>
+          </aside>
+
+          {/* The reading column */}
+          <div className="min-w-0">
+            <h2 className="text-hero text-foreground max-w-[24ch]">
+              {entry.title || "Untitled Memory"}
+            </h2>
+
+            <div className="border-border mt-5 border-t" />
+            <p className="text-readout text-muted-foreground mt-3">
+              {label || "From your archive"}
+            </p>
+
+            <div className="mt-7">
+              {entry.contentHtml ? (
+                <div
+                  className="tiptap max-w-[var(--reading-width)]"
+                  dangerouslySetInnerHTML={{ __html: entry.contentHtml }}
+                />
+              ) : entry.contentText ? (
+                <div
+                  className="tiptap max-w-[var(--reading-width)] whitespace-pre-wrap"
+                  style={{ maxWidth: "var(--reading-width)" }}
+                >
+                  {entry.contentText}
+                </div>
+              ) : (
+                <p className="text-muted-foreground max-w-[var(--reading-width)] font-serif text-lg italic">
+                  This memory is quiet, but it is still yours to revisit.
+                </p>
+              )}
+            </div>
+
+            <footer className="border-border mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <span className="text-readout text-muted-foreground">
+                Written {formatDisplayDate(entry.date)} · withdrawn from the
+                archive
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Navigation within the archive: the same entry, and the
+                    previous day only when a page exists there. */}
+                {previous.written ? (
+                  <Button asChild variant="ghost" size="sm" className="gap-1.5">
+                    <Link
+                      href={
+                        `${ROUTES.APP.FLASHBACKS}?date=${previous.date}` as unknown as ComponentPropsWithoutRef<
+                          typeof Link
+                        >["href"]
+                      }
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      Previous day
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled
+                    title="No page was written on that day."
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Previous day
+                  </Button>
+                )}
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link
+                    href={
+                      `${ROUTES.APP.ENTRY(entry.date)}?today=${localToday}` as unknown as ComponentPropsWithoutRef<
+                        typeof Link
+                      >["href"]
+                    }
+                  >
+                    Open entry
+                  </Link>
+                </Button>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </article>
+
+      <p className="text-readout text-muted-foreground flex items-center gap-3 border-t pt-4">
+        <span aria-hidden="true" className="bg-accent h-px w-7" />
+        One memory at a time, so reflection stays gentle.
       </p>
     </div>
   );

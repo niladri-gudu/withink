@@ -111,13 +111,11 @@ Before writing any code, always read the documentation in this order.
 
 1. PROJECT_STATE.md
 
-2. IMPLEMENTATION_PLAN.md
+2. ARCHITECTURE.md
 
-3. ARCHITECTURE.md
+3. DESIGN_SYSTEM.md
 
-4. DESIGN_SYSTEM.md
-
-5. PRD.md
+4. PRD.md
 
 The documentation is the source of truth.
 

@@ -7,6 +7,7 @@ import { useEncryption } from "@/providers/encryption-provider";
 
 import { saveEntryAction } from "../actions/entry-actions";
 import { diaryCacheService } from "../services/diary-cache-service";
+import { normalizeEditorDocument } from "../services/editor-document";
 import { journalSyncService } from "../services/journal-sync-service";
 
 export type SaveStatus =
@@ -15,9 +16,15 @@ export type SaveStatus =
   | "saved"
   | "offline"
   | "error"
-  | "locked";
+  | "locked"
+  /**
+   * The editor could not establish a safe baseline (failed load / unknown
+   * entry state), so nothing is being written. Kept distinct from "error" so
+   * the readout never promises an automatic retry that will not happen.
+   */
+  | "blocked";
 
-interface AutoSaveData {
+export interface AutoSaveData {
   date: string;
   title: string;
   mood: number | null;
@@ -33,7 +40,7 @@ interface AutoSaveData {
   notebookId?: string;
 }
 
-type PersistOutcome = "saved" | "locked" | "error";
+type PersistOutcome = "saved" | "locked" | "error" | "blocked";
 
 const SAVE_TIMEOUT_MS = 25_000;
 const IDLE_RESET_MS = 2_000;
@@ -74,6 +81,22 @@ export function useAutoSave(
   data: AutoSaveData,
   debounceMs = 1500,
   enabled = true,
+  /**
+   * Persistence safety gate, separate from the UI `enabled` flag. The editor
+   * only sets this true once it has a definitive, decrypted resolution for the
+   * date (existing or confirmed-empty). `persist()` refuses all writes when it
+   * is false, so a failed decrypt/fetch can never enqueue a blank overwrite
+   * even if some future caller wrongly enables the editor.
+   */
+  safeToWrite = enabled,
+  /**
+   * Reads the live editor synchronously at the moment the page is hidden.
+   * `data` only updates after the editor's own snapshot debounce (400ms) plus
+   * a React commit, so an abrupt close can otherwise persist content that is
+   * up to ~1.9s stale. Returning the current document here keeps the durable
+   * local write caught up to the last keystroke.
+   */
+  getLiveData?: () => AutoSaveData | null,
 ) {
   const queryClient = useQueryClient();
   const { isClientEncrypted, masterKey } = useEncryption();
@@ -82,6 +105,8 @@ export function useAutoSave(
   // Always-current payload + configuration for async closures
   const latestDataRef = useRef(data);
   const enabledRef = useRef(enabled);
+  const safeToWriteRef = useRef(safeToWrite);
+  const getLiveDataRef = useRef(getLiveData);
 
   // Newest payload of the PREVIOUS render. When the date changes, React has
   // already replaced `latestDataRef` with the new date's data — this keeps
@@ -124,6 +149,14 @@ export function useAutoSave(
     enabledRef.current = enabled;
   }, [enabled]);
 
+  useEffect(() => {
+    safeToWriteRef.current = safeToWrite;
+  }, [safeToWrite]);
+
+  useEffect(() => {
+    getLiveDataRef.current = getLiveData;
+  }, [getLiveData]);
+
   const clearDebounceTimer = () => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -160,65 +193,21 @@ export function useAutoSave(
     }, IDLE_RESET_MS);
   };
 
-  // Persist the given payload to the local encrypted store. Throws when the
-  // write fails — the local store is the source of truth, so a failure means
-  // the entry is not yet safe.
-  const persistLocalCache = async (
-    payload: AutoSaveData,
-    wordCount: number,
-    updatedAt: string | Date,
-  ) => {
-    if (!masterKey) {
-      throw new Error("Master key unavailable for local persist");
-    }
-    await diaryCacheService.saveLocalDocument(
-      payload.date,
-      payload.title,
-      payload.mood,
-      payload.contentHtml,
-      payload.contentText,
-      payload.contentJson,
-      masterKey,
-      payload.notebookId,
-    );
-    await diaryCacheService.saveLocalMetadata(
-      payload.date,
-      payload.title,
-      payload.contentText,
-      wordCount,
-      payload.mood,
-      updatedAt,
-      masterKey,
-      payload.notebookId,
-    );
-  };
-
-  // Enqueue a cloud push for the given date. The queue is keyed by date, so
-  // only the newest content per date is ever pushed.
-  const enqueuePendingSync = async (
-    payload: AutoSaveData,
-    wordCount: number,
-  ) => {
-    if (!masterKey) {
-      throw new Error("Master key unavailable for sync queue");
-    }
-    await diaryCacheService.enqueueOfflineSync(
-      payload.date,
-      {
-        date: payload.date,
-        title: payload.title,
-        mood: payload.mood,
-        contentHtml: payload.contentHtml,
-        contentText: payload.contentText,
-        contentJson: payload.contentJson,
-        wordCount,
-        notebookId: payload.notebookId,
-      },
-      masterKey,
-    );
-  };
-
   const persist = async (payload: AutoSaveData): Promise<PersistOutcome> => {
+    // Data-integrity gate: this write path is only open once the editor has a
+    // definitive, decrypted resolution for the date. A failed decrypt/fetch
+    // leaves this false, so no blank document can ever be persisted or queued.
+    if (!safeToWriteRef.current) {
+      return "blocked";
+    }
+
+    // Defence in depth: never persist or enqueue `{}`. Empty content becomes
+    // the canonical empty document, so a reload always mounts cleanly.
+    payload = {
+      ...payload,
+      contentJson: normalizeEditorDocument(payload.contentJson),
+    };
+
     const userLocalToday = getLocalDateString();
     const wordCount = countWords(payload.contentText);
 
@@ -232,10 +221,22 @@ export function useAutoSave(
     // (The encrypted path returns below and encrypts inside the cache/queue
     // writers, so no field is encrypted twice here.)
     if (isClientEncrypted && masterKey) {
-      const savedAt = new Date();
       try {
-        await persistLocalCache(payload, wordCount, savedAt);
-        await enqueuePendingSync(payload, wordCount);
+        // One atomic encrypted write (metadata + document + queue + index).
+        // When this resolves the edit is durable locally even if the tab is
+        // killed before the cloud push completes.
+        await diaryCacheService.persistLocalEntryDurably({
+          date: payload.date,
+          title: payload.title,
+          mood: payload.mood,
+          contentHtml: payload.contentHtml,
+          contentText: payload.contentText,
+          contentJson: payload.contentJson,
+          wordCount,
+          notebookId: payload.notebookId,
+          masterKey,
+          savedAt: new Date(),
+        });
       } catch (err) {
         console.error("Auto-save local persist failed:", err);
         return "error";
@@ -284,7 +285,12 @@ export function useAutoSave(
       pendingRef.current = true;
       return;
     }
-    if (!enabledRef.current || !dirtyRef.current || !baselineRef.current)
+    if (
+      !enabledRef.current ||
+      !safeToWriteRef.current ||
+      !dirtyRef.current ||
+      !baselineRef.current
+    )
       return;
 
     // Security: never attempt a save when encryption is enabled but the key is missing
@@ -318,7 +324,9 @@ export function useAutoSave(
             // newest content.
             dirtyRef.current = isDataDirty(latestDataRef.current, payload);
           } else {
-            dirtyRef.current = false;
+            // A save for a previous date completing after navigation must not
+            // clear the NEW date's dirty flag — that would silently drop edits
+            // typed while the old save was in flight.
           }
           retryAttemptRef.current = 0;
           if (!unmountedRef.current) {
@@ -329,6 +337,12 @@ export function useAutoSave(
             // instead of re-reading and decrypting every IndexedDB record.
             queryClient.invalidateQueries({ queryKey: ["entries"] });
           }
+        } else if (outcome === "blocked") {
+          // Not safe to write (failed load / unknown entry state). Keep the
+          // payload dirty and do NOT retry on a timer: the shell re-arms the
+          // save once a safe resolution lands. Say so — an idle readout here
+          // left the writer with no signal that nothing was being saved.
+          if (!unmountedRef.current) setStatus("blocked");
         } else if (outcome === "locked") {
           // Keep dirty so we retry once the session is unlocked again.
           if (!unmountedRef.current) {
@@ -384,7 +398,13 @@ export function useAutoSave(
   const flushStaleDateEdits = () => {
     const stale = pendingFlushRef.current;
     pendingFlushRef.current = null;
-    if (!stale || !dirtyRef.current || !enabledRef.current) return;
+    if (
+      !stale ||
+      !dirtyRef.current ||
+      !enabledRef.current ||
+      !safeToWriteRef.current
+    )
+      return;
 
     void (async () => {
       const inflight = inflightSaveRef.current;
@@ -442,16 +462,33 @@ export function useAutoSave(
   }, [data, enabled, debounceMs]);
 
   // Flush any in-flight debounce when the tab is hidden or the page unloads.
+  // The live editor is read synchronously first, so the durable local write
+  // starts from the newest keystroke instead of a stale committed snapshot.
   // Local-first: this writes to IndexedDB (fast) and enqueues a push — it never
-  // blocks unload on a server round-trip.
+  // blocks unload on a server round-trip, and it never claims the cloud write
+  // completed.
   useEffect(() => {
+    const flushLiveSnapshot = () => {
+      const live = getLiveDataRef.current?.();
+      if (live) {
+        latestDataRef.current = live;
+        // Keep this as the previous-date flush payload too: if navigation is
+        // what is hiding the page, `flushStaleDateEdits` should carry the
+        // newest content rather than the last committed snapshot.
+        prevDataRef.current = live;
+        if (baselineRef.current && isDataDirty(live, baselineRef.current)) {
+          dirtyRef.current = true;
+        }
+      }
+      void runSaveRef.current();
+    };
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
-        void runSaveRef.current();
+        flushLiveSnapshot();
       }
     };
     const handlePageHide = () => {
-      void runSaveRef.current();
+      flushLiveSnapshot();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", handlePageHide);
@@ -483,10 +520,26 @@ export function useAutoSave(
     }
   }, [enabled]);
 
+  // When the write path becomes safe (a successful load lands after an error
+  // or retry), flush anything the user had already typed instead of waiting
+  // for the next keystroke.
+  useEffect(() => {
+    if (safeToWrite && dirtyRef.current) {
+      scheduleSaveRef.current();
+    }
+  }, [safeToWrite]);
+
   // Best-effort flush of unsaved changes on unmount
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
+      const live = getLiveDataRef.current?.();
+      if (live) {
+        latestDataRef.current = live;
+        if (baselineRef.current && isDataDirty(live, baselineRef.current)) {
+          dirtyRef.current = true;
+        }
+      }
       unmountedRef.current = true;
       clearAllTimers();
       if (dirtyRef.current && enabledRef.current && baselineRef.current) {

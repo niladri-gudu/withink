@@ -1,13 +1,16 @@
 # Withink Monetization Plan
 
-Version: 1.1
-Status: Revised launch posture → local-first pricing
+Version: 1.2
+Status: Shipped plan (2026-12-04) — documentation reconciled with code
 Owner: Product
 
-> **v1.1 (2026-11-15):** Free is now local-first; paid is sync, backup, and
-> scale. Adds INR pricing, a capped founding offer, and an explicit
-> prerequisite: the local-first refactor must land before the v1.1
-> entitlements replace the v1.0 server-backed gates.
+> **v1.2 (2026-12-04):** This document now matches the shipped entitlement
+> matrix in `packages/core/src/plans.ts`. Free includes automatic encrypted
+> cloud backup, one concurrent signed-in session, a 14-day backfill window,
+> one notebook, 100 MB of media, and zero future letters. Plus and Pro add
+> sessions, backfill, notebooks, media, and letters. Device/session limits are
+> a **best-effort concurrent-session soft-kick**, not a durable device
+> registry — never describe them as account-level device enforcement.
 
 ---
 
@@ -21,42 +24,49 @@ Guiding rules (non-negotiable):
 
 - Entries and words are unlimited on every tier.
 - Reading and editing existing entries is free forever.
-- Privacy is never gated: zero-knowledge encryption, diary lock, offline
-  writing, search, tags, basic export stay free.
+- Privacy is never gated: zero-knowledge encryption, offline writing, search,
+  tags, basic export stay free.
 - Nothing a user created under a higher tier becomes inaccessible on
   downgrade (grandfathering) — only new actions are gated.
-- Free is local-first: the journal works fully on-device. Cloud sync,
-  automatic backup, and cloud media are the paid value.
+- Free is local-first with automatic encrypted cloud backup. Paid plans add
+  a longer backfill window, more notebooks and cloud media, more concurrent
+  signed-in sessions, and future letters.
 
 ---
 
 ## 2. Final Pricing Matrix
 
-Model: **Free forever, on your device. Pay for sync, backup, and scale.**
+Model: **Free forever, with encrypted cloud backup. Pay for longer memory, more media, and more device headroom.**
 
 | Feature | Free $0 / ₹0 | Plus $4.99/mo · $39/yr<br>₹249/mo · ₹1,999/yr | Pro $9.99/mo · $79/yr<br>₹499/mo · ₹3,999/yr |
 |---|---|---|---|
 | Entries & words | Unlimited | Unlimited | Unlimited |
 | Read & edit past entries | Anytime | Anytime | Anytime |
 | Offline / local-first use | Source of truth | Yes | Yes |
-| Cloud sync | — (local only) | Up to 4 devices | Unlimited devices |
-| Automatic encrypted backup | Manual export only | Yes | Yes |
-| Backfill missed days | 14 days | 90 days | Unlimited |
+| Cloud sync & encrypted backup | Yes (1 signed-in session) | Yes (3 signed-in sessions) | Yes (unlimited sessions) |
+| Backfill missed days | 14 days (including today) | 90 days | Unlimited |
 | Notebooks | 1 | 3 | 10 |
-| Cloud photo storage | — (device storage) | 10 GB | 50 GB |
+| Media storage | 100 MB | 10 GB | 50 GB |
 | Themes & typography | Standard | All curated styles | Curated + fonts/accents |
-| Letters to future self | 1 active | 3 active | Unlimited |
+| Letters to future self | — | 3 active | Unlimited |
 | Reminders & weekly digest | — | ✓ | ✓ |
 | PDF & book export | — | Standard PDF | Custom layouts |
 | Voice notes, E2EE audio | — | — | ✓ |
 | Priority support & early betas | — | — | ✓ |
 
-**Sync behavior is identical on both paid tiers.** Plus and Pro both include
-automatic encrypted backup, continuous background sync, and a manual
-**"Sync now"** action. The tiers differ on device count, cloud media, letters,
-and extras — never on whether backups happen automatically. (A
-daily-vs-continuous cadence split was considered and rejected: gating a
-safety feature behind Pro monetizes forgetfulness and risks a lost journal.)
+**Encrypted cloud backup is included on every tier.** Free, Plus, and Pro all
+include automatic encrypted backup, continuous background sync, and a manual
+**"Sync now"** action. Tiers differ on the concurrent-session allowance,
+backfill window, notebooks, media, letters, and extras — never on whether
+backups happen automatically. (A daily-vs-continuous cadence split was
+considered and rejected: gating a safety feature behind Pro monetizes
+forgetfulness and risks a lost journal.)
+
+**Session limits are best-effort.** Each tier caps concurrent signed-in
+sessions (1 / 3 / ∞). When the cap is exceeded, the oldest signed-in session is
+signed out. There is no durable device registry and no per-install device
+identity; a device that is not signed in does not count. Describe this as
+"signed-in sessions", never as durable device enforcement.
 
 **Annual is the default offer** (~⅓ off; "2 months free"). Monthly is the
 convenience option. Add a **14-day money-back guarantee**.
@@ -87,28 +97,24 @@ Products at launch: `plus-monthly`, `plus-yearly`, `pro-monthly`,
 `pro-yearly`. INR pricing is PPP-adjusted (Plus ₹249/mo · ₹1,999/yr,
 Pro ₹499/mo · ₹3,999/yr) and auto-selected by locale where Dodo supports it.
 
-**Engineering note:** `apps/app/src/features/billing/config/plans.ts` still
-holds the v1.0 server-backed entitlements (Free: 100 MB media, 1 session,
-0 letters). Do not change it until the local-first mode lands; the matrix
-above is the spec for that change.
+**Engineering note:** the canonical matrix lives in
+`packages/core/src/plans.ts`; `apps/docs/src/app/pricing/page.tsx` is a
+hand-maintained mirror. The values above match the shipped code.
 
-### 2.1 Local-first model (why the gates change)
+### 2.1 Local-first model
 
 - **Free is the app**: an installable PWA whose source of truth is
-  IndexedDB/device storage. It works with no account, no network, and no cold
-  start. Manual encrypted export is the backup path.
-- **Paid is the safety net**: automatic E2E cloud backup, sync across devices,
-  and cloud media. This is the peace-of-mind purchase.
-- **Devices**: Free is not device-limited (each device is local). Plus limits
-  *synced* devices to 4; Pro is unlimited.
-- **Media**: Free media lives on the device; paid tiers add cloud media.
-- **Data loss**: because Free is local-only, the app must (a) request
-  persistent storage, (b) nudge manual encrypted export, and (c) support
-  import. A journal that can silently disappear is not shippable.
-
-This model is only honest once the local-first refactor removes server reads
-from the render path (see §8 Phase E). Until then, the current server-backed
-behavior and v1.0 entitlement values stand.
+  IndexedDB/device storage. It also includes automatic encrypted cloud backup;
+  manual encrypted export remains available on every tier.
+- **Paid is more**: a longer backfill window, more cloud media, more
+  notebooks, more concurrent signed-in sessions, and future letters.
+- **Sessions**: Free 1, Plus 3, Pro unlimited — enforced as a best-effort
+  concurrent-session soft-kick (oldest signed out first). Not a durable device
+  registry.
+- **Media**: a per-user server quota on every tier — 100 MB / 10 GB / 50 GB.
+- **Data safety**: the app requests persistent storage, nudges encrypted
+  export, and supports import. A journal that can silently disappear is not
+  shippable.
 
 ---
 
@@ -177,22 +183,35 @@ apps/app/src/features/billing/
     └── upgrade-dialog.tsx          ← paywall moment dialog (quota/window tripped)
 ```
 
-`plans.ts` shape (illustrative):
+`plans.ts` shape (shipped):
 
 ```ts
 export const ENTITLEMENTS = {
-  free: { backfillDays: 14, mediaStorageBytes: 100 * MB, maxSessions: 1 },
-  plus: { backfillDays: 90, mediaStorageBytes: 10 * GB, maxSessions: 3 },
-  pro:  { backfillDays: Infinity, mediaStorageBytes: 50 * GB, maxSessions: Infinity },
+  free: {
+    backfillDays: 14,
+    mediaStorageBytes: 100 * MB,
+    maxConcurrentSessions: 1,
+    notebookLimit: 1,
+    futureLetterLimit: 0,
+  },
+  plus: {
+    backfillDays: 90,
+    mediaStorageBytes: 10 * GB,
+    maxConcurrentSessions: 3,
+    notebookLimit: 3,
+    futureLetterLimit: 3,
+  },
+  pro: {
+    backfillDays: Infinity,
+    mediaStorageBytes: 50 * GB,
+    maxConcurrentSessions: Infinity,
+    notebookLimit: 10,
+    futureLetterLimit: Infinity,
+  },
 } as const;
 export type PaidPlan = "plus" | "pro";
 export type ResolvedPlan = PaidPlan | "free";
 ```
-
-> Target v1.1 values (after Phases E/F): Free has no cloud sync, unlimited
-> local devices, and 1 letter; Plus has 4 synced devices and 10 GB cloud
-> media; Pro is unlimited. Until then, `plans.ts` keeps the v1.0
-> server-backed values.
 
 ---
 
@@ -205,7 +224,8 @@ export type ResolvedPlan = PaidPlan | "free";
 - Server action remains authoritative: requested `date` must satisfy
   `date >= today - entitlements.backfillDays` (viewer-local today via
   `withink-local-date` cookie, same as current checks).
-- Behavior change note: Free moves 3 → 14 days (intentional, approved).
+- Behavior change note: Free uses a 14-day window (today plus the previous
+  13 days, inclusive).
 - Out-of-window attempt → `UpgradeDialog` with copy tied to the window.
 
 ### Gate #2 — Media storage quota
@@ -219,34 +239,29 @@ export type ResolvedPlan = PaidPlan | "free";
 - Over-quota upload → 402-style error payload → `UpgradeDialog`.
 - Grandfathering: existing over-quota users can still view/delete; only
   new uploads are blocked (current behavior, preserved).
-- **v1.1:** the quota becomes **cloud media** only. Once local-first ships,
-  Free photos live on the device and are bounded by device storage, not a
-  server quota; Plus/Pro get 10 GB / 50 GB of cloud media.
+- The quota is per-user server storage on every tier: 100 MB / 10 GB / 50 GB.
 
 ### Gate #3 — Concurrent sessions (soft-kick)
 - On session creation (Better Auth database hook on session create):
   count active sessions for user; while count > `maxSessions`, delete the
   oldest sessions (FIFO).
 - Pro/Lifetime: skip entirely.
-- **v1.1:** this becomes a **synced-device cap**, not a signed-in-session
-  cap. Free is not device-limited (each device is local); Plus allows 4
-  synced devices; Pro is unlimited. Ships with the local-first refactor.
+- **Shipped:** a concurrent signed-in-session cap of 1 / 3 / ∞. Enforcement
+  is best-effort and counts unexpired sessions only; there is no durable
+  device registry and no per-install device id.
 - Best-effort courtesy email via Resend: "You signed in on a new device."
 - Verify existing password-reset flow already clears all sessions.
 - Edge: offline pending sync on a revoked device flushes on next unlock
   (existing diary-password re-unlock path handles this — no new work).
 
 ### Gate #4 — Letter slots
-- Free: 1 active (undelivered) letter — a taste of the emotional feature.
-  Plus: 3. Pro: unlimited. Only undelivered letters count (grandfathering-
-  native), matching the shipped behavior.
+- Free: 0 future letters. Plus: 3. Pro: unlimited. Only undelivered letters
+  count (grandfathering-native), matching the shipped behavior.
 
 ### Gate #5 — Cloud sync entitlement
-- Free: none. The app is local-only; manual encrypted export is the backup.
-- Plus: automatic E2E cloud backup + sync up to 4 devices.
-- Pro: unlimited synced devices.
-- This gate ships only with the local-first refactor (§8 Phase E); until
-  then the current server-backed 1/3/∞ session behavior stands.
+- Every tier includes automatic E2E cloud backup and sync.
+- Free: 1 concurrent signed-in session. Plus: 3. Pro: unlimited.
+- The cap is a best-effort soft-kick, not a durable device registry.
 
 ---
 
@@ -302,16 +317,15 @@ page. Full purchase → entitlement → gate flow in Dodo test mode.
 webhook replay drill, `pnpm typecheck` → `lint` → focused `vitest` →
 `build`, update `PROJECT_STATE.md`.
 
-**Phase E — Local-first mode** (prerequisite for v1.1 gates): static app
-shell, local unlock gate, routes read IndexedDB first, background-only sync,
-persistent-storage + encrypted export/import UX. This is also the performance
-fix: no server read on the render path, so no cold start in front of the UI.
+**Phase E — Local-first mode** (shipped): static app shell, local unlock gate,
+routes read IndexedDB first, background-only sync, persistent-storage +
+encrypted export/import UX. This is also the performance fix: no server read
+on the render path.
 
-**Phase F — Pricing v1.1**: update `plans.ts` (Free: no cloud sync, unlimited
-local devices, 1 letter; Plus: 4 synced devices, 10 GB cloud media; Pro:
-unlimited), add INR Dodo products + the capped founding offer, update the
-pricing page copy and guarantee, and swap the "cloud journal" framing for
-"local-first, pay for sync/backup."
+**Phase F — Pricing (shipped)**: `plans.ts` holds the canonical matrix — Free
+14-day / 100 MB / 1 session / 1 notebook / 0 letters; Plus 90-day / 10 GB /
+3 / 3 / 3; Pro ∞ / 50 GB / ∞ / 10 / ∞. INR Dodo products and the capped
+founding offer remain launch operations, not code changes.
 
 Definition of Done follows internal-docs/CLAUDE.md (types, lint, build,
 a11y, responsive, tests, no TODOs, docs updated).
@@ -326,8 +340,8 @@ a11y, responsive, tests, no TODOs, docs updated).
    settings; fallback = contact flow. Default: portal if available.
 3. Lifetime fulfillment: webhook-only (no license keys) for v1.
    Default: yes.
-4. Free device semantics: unlimited local devices, no sync (default) vs a
-   small synced-device allowance. Default: unlimited local, no sync.
+4. Free device semantics: resolved — 1 concurrent signed-in session,
+   best-effort soft-kick (1 / 3 / ∞ across tiers). No durable device registry.
 5. Does Free require an account? Default: no — an account is required only
    for sync/billing. This removes signup friction from the free experience.
 6. Founding offer shape: $49/yr locked for life, cap 50 (default) vs $99

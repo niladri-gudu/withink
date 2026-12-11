@@ -6,7 +6,6 @@ import type {
   FeedbackRequest,
   LetterFull,
   LetterMeta,
-  LockSettingsView,
   MediaLibraryResponse,
   MediaUploadRequest,
   MediaUploadResponse,
@@ -16,8 +15,6 @@ import type {
   PlaintextMigrationView,
   RegisterPushDeviceRequest,
   SaveLetterRequest,
-  UnlockResponse,
-  UpdateLockSettingsRequest,
 } from "@withink/contracts";
 import type {
   NotebookSummary,
@@ -39,7 +36,6 @@ export type {
   FeedbackRequest,
   LetterFull,
   LetterMeta,
-  LockSettingsView,
   MediaFileView,
   MediaLibraryResponse,
   MediaStorageStats,
@@ -59,7 +55,6 @@ export type {
   SyncPullResponse,
   SyncPushRequest,
   SyncPushResponse,
-  UpdateLockSettingsRequest,
 } from "@withink/contracts";
 
 export interface ApiClientOptions {
@@ -79,10 +74,8 @@ export interface ApiClientOptions {
 }
 
 export interface WithinkApiClient {
-  /** Encryption/lock settings for a native unlock. */
+  /** Encryption settings for a native unlock. */
   getBootstrap(): Promise<MobileBootstrap>;
-  /** Exchanges the client-derived HKDF proof for a short-lived token. */
-  unlock(proof: string): Promise<UnlockResponse>;
   getSyncList(): Promise<SyncListItem[]>;
   getEntries(dates: string[]): Promise<SyncEntryPayload[]>;
   saveEntries(
@@ -101,11 +94,6 @@ export interface WithinkApiClient {
   moveEntryToNotebook(date: string, notebookId: string): Promise<void>;
 
   // Account surface (native settings, letters, reminders, billing).
-
-  getLockSettings(): Promise<LockSettingsView>;
-  saveLockSettings(input: UpdateLockSettingsRequest): Promise<void>;
-  /** Emails the six-digit lock-recovery code; nothing is returned. */
-  requestPasscodeResetEmail(): Promise<void>;
 
   getEncryptionSettings(): Promise<EncryptionSettingsView>;
   /** Enables ZK (migration) or re-wraps the master key with a new password. */
@@ -168,10 +156,25 @@ export class ApiError extends Error {
 /** A server-authoritative rejection (e.g. out-of-window entry at sync time). */
 export class SyncRejectedError extends Error {
   readonly date: string;
+  /**
+   * Machine-readable rejection reason. `conflict`/`deleted` mean the local
+   * edit was based on a stale revision and must be resolved explicitly; the
+   * caller must keep its encrypted queue item. Absent for pre-Phase-4B servers.
+   */
+  readonly code?: "conflict" | "deleted" | "invalid";
+  /** Current server revision (present for `conflict`). */
+  readonly serverRev?: number;
 
-  constructor(date: string, reason: string) {
+  constructor(
+    date: string,
+    reason: string,
+    code?: "conflict" | "deleted" | "invalid",
+    serverRev?: number,
+  ) {
     super(reason);
     this.name = "SyncRejectedError";
     this.date = date;
+    this.code = code;
+    this.serverRev = serverRev;
   }
 }

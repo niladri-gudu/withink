@@ -12,21 +12,25 @@ import {
   isPaletteUnlocked,
   isTierUnlocked,
   PALETTES,
+  UI_FONTS,
 } from "./catalog";
 
 describe("appearance catalog — tier gating", () => {
   it("keeps the standard world free", () => {
-    expect(isPaletteUnlocked("desk", "free")).toBe(true);
-    expect(isFontUnlocked("alegreya", "free")).toBe(true);
+    expect(isPaletteUnlocked("midnight", "free")).toBe(true);
+    expect(isFontUnlocked("literata", "free")).toBe(true);
     expect(isAccentUnlocked("gold", "free")).toBe(true);
   });
 
-  it("gates curated palettes at Plus (all paid plans pass)", () => {
+  it("gates curated palettes at their advertised tier", () => {
     for (const palette of PALETTES) {
       if (palette.minPlan === "free") continue;
       expect(isPaletteUnlocked(palette.id, "free")).toBe(false);
-      expect(isPaletteUnlocked(palette.id, "plus")).toBe(true);
       expect(isPaletteUnlocked(palette.id, "pro")).toBe(true);
+      // Dusk is the Pro-only sky; the rest open at Plus.
+      expect(isPaletteUnlocked(palette.id, "plus")).toBe(
+        palette.minPlan === "plus",
+      );
     }
   });
 
@@ -45,6 +49,14 @@ describe("appearance catalog — tier gating", () => {
     }
   });
 
+  it("pins Dusk to Pro and counts the Pro faces", () => {
+    expect(PALETTES.find((p) => p.id === "dusk")?.minPlan).toBe("pro");
+    expect(PALETTES.filter((p) => p.minPlan === "plus")).toHaveLength(3);
+    expect(FONTS.filter((f) => f.minPlan === "pro")).toHaveLength(4);
+    expect(UI_FONTS.filter((f) => f.minPlan === "pro")).toHaveLength(2);
+    expect(UI_FONTS.find((f) => f.id === "schibsted")?.minPlan).toBe("free");
+  });
+
   it("ranks plans monotonically", () => {
     expect(isTierUnlocked("plus", "free")).toBe(false);
     expect(isTierUnlocked("plus", "plus")).toBe(true);
@@ -56,11 +68,12 @@ describe("appearance catalog — tier gating", () => {
 
 describe("appearance catalog — validators", () => {
   it("accepts known ids and rejects everything else", () => {
-    expect(isPaletteId("vellum")).toBe(true);
-    expect(isPaletteId("dusk")).toBe(false);
-    expect(isFontId("quill")).toBe(true);
+    expect(isPaletteId("aurora")).toBe(true);
+    expect(isPaletteId("dusk")).toBe(true);
+    expect(isPaletteId("manila")).toBe(false);
+    expect(isFontId("spectral")).toBe(true);
     expect(isFontId("comic-sans")).toBe(false);
-    expect(isAccentId("oxblood")).toBe(true);
+    expect(isAccentId("azure")).toBe(true);
     expect(isAccentId("gold")).toBe(true);
     expect(isAccentId("chartreuse")).toBe(false);
   });
@@ -92,15 +105,19 @@ describe("appearance catalog — inline script sync", () => {
         .filter(Boolean);
     };
 
-    expect(extract("palettes")).toEqual(
-      PALETTES.filter((p) => p.minPlan !== "free").map((p) => p.id),
-    );
-    expect(extract("fonts")).toEqual(
-      FONTS.filter((f) => f.minPlan !== "free").map((f) => f.id),
-    );
+    expect(extract("palettes")).toEqual(PALETTES.map((p) => p.id));
+    expect(extract("fonts")).toEqual(FONTS.map((f) => f.id));
+    expect(extract("uiFonts")).toEqual(UI_FONTS.map((f) => f.id));
     // Accents differ from palettes/fonts: the default (gold) is always set
     // explicitly so it can override a curated palette's own --accent, so the
     // pre-paint allowlist must contain every accent, free included.
     expect(extract("accents")).toEqual(ACCENTS.map((a) => a.id));
+  });
+
+  it("units the stored slider values before applying them pre-paint", () => {
+    // Sliders persist bare numbers; `--journal-size: 1.1875` and
+    // `--reading-width: 52` are invalid CSS and silently reset the editor.
+    expect(layout).toContain("journalSize + 'rem'");
+    expect(layout).toContain("width + 'ch'");
   });
 });

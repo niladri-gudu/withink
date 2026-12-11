@@ -8,6 +8,7 @@ const PROTECTED_ROUTES = [
   "/entries",
   "/flashbacks",
   "/insights",
+  "/memory",
   "/media",
   "/settings",
   "/feedback",

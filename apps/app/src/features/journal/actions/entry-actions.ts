@@ -6,12 +6,12 @@ import { isEncryptedOrEmpty } from "@/lib/ciphertext";
 import { getRequestSession } from "@/lib/request-cache";
 import { addDays } from "@/lib/utils/date";
 import { clampViewerToday } from "@/lib/viewer-today";
-import { handleError, ValidationError } from "@/server/errors";
+import { handleError, ValidationError, type AppError } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { EntitlementsService } from "@/features/billing/services/entitlements-service";
 import { EncryptionSettingsRepository } from "@/features/encryption/repositories/encryption-settings-repository";
-import { LockService } from "@/features/lock/services/lock-service";
 
+import { EntryConflictError } from "../repositories/entry-conflict";
 import { resolveFilingTarget } from "../services/entry-sync-service";
 import {
   JournalService,
@@ -22,10 +22,7 @@ import { dateStringSchema, saveEntrySchema } from "../validation/entry-schema";
 /** Cap on dates per bulk pull: bounds the Mongo `$in` set and payload size. */
 const BULK_FETCH_LIMIT = 50;
 
-const bulkDatesSchema = z
-  .array(dateStringSchema)
-  .min(1)
-  .max(BULK_FETCH_LIMIT);
+const bulkDatesSchema = z.array(dateStringSchema).min(1).max(BULK_FETCH_LIMIT);
 
 export async function getEntryAction(
   date: string,
@@ -35,11 +32,6 @@ export async function getEntryAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const entry = await JournalService.getEntryForDate(
@@ -54,19 +46,61 @@ export async function getEntryAction(
   }
 }
 
+export interface SaveEntryConflict {
+  code: "conflict" | "deleted";
+  serverRev: number | null;
+}
+
+/**
+ * Why a save was rejected for a reason other than an edit conflict.
+ *
+ * `retryable: false` is a terminal answer for this exact payload: retrying it
+ * unchanged will always fail (validation, plan window, future date, a lost
+ * session). The queue keeps the encrypted local copy but stops pretending it
+ * is still syncing. `retryable: true` covers temporary conditions (locked
+ * session, infrastructure, network) and is retried with backoff.
+ */
+export type SaveEntryFailureCode =
+  "invalid" | "locked" | "unauthorized" | "transient";
+
+export interface SaveEntryFailure {
+  code: SaveEntryFailureCode;
+  retryable: boolean;
+}
+
+function classifyFailure(error: AppError): SaveEntryFailure {
+  switch (error.type) {
+    case "VALIDATION":
+    case "BUSINESS_RULE":
+      return { code: "invalid", retryable: false };
+    case "AUTHENTICATION":
+    case "AUTHORIZATION":
+      return { code: "unauthorized", retryable: false };
+    default:
+      return { code: "transient", retryable: true };
+  }
+}
+
 export async function saveEntryAction(
   inputData: unknown,
   userLocalToday: string,
-): Promise<{ success: boolean; data?: DecryptedEntry; error?: string }> {
+): Promise<{
+  success: boolean;
+  data?: DecryptedEntry;
+  error?: string;
+  /** Present when the write was rejected by optimistic concurrency. */
+  conflict?: SaveEntryConflict;
+  /** Present when the write failed for a non-conflict reason. */
+  failure?: SaveEntryFailure;
+}> {
   try {
     const session = await getRequestSession();
     if (!session) {
-      return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
+      return {
+        success: false,
+        error: "Unauthorized",
+        failure: { code: "unauthorized", retryable: false },
+      };
     }
 
     // 1. Validate fields using Zod
@@ -122,13 +156,33 @@ export async function saveEntryAction(
       {
         backfillDays: entitlements.backfillDays,
         notebookId: filingTarget,
+        baseRev: validated.baseRev,
+        restore: validated.restore === true,
       },
     );
 
     return { success: true, data: entry };
   } catch (err) {
+    if (err instanceof EntryConflictError) {
+      return {
+        success: false,
+        error: err.safeMessage,
+        conflict: { code: err.code, serverRev: err.serverRev },
+      };
+    }
+    if (err instanceof z.ZodError) {
+      return {
+        success: false,
+        error: "Invalid entry payload.",
+        failure: { code: "invalid", retryable: false },
+      };
+    }
     const appError = handleError(err);
-    return { success: false, error: appError.safeMessage };
+    return {
+      success: false,
+      error: appError.safeMessage,
+      failure: classifyFailure(appError),
+    };
   }
 }
 
@@ -144,11 +198,6 @@ export async function getEntriesBulkAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const parsed = bulkDatesSchema.parse(dates);
@@ -210,11 +259,6 @@ export async function getEntriesListAction(
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const parsed = entriesListArgsSchema.parse({ page, limit, filters });
     const safeFilters = parsed.filters
       ? {
@@ -265,11 +309,6 @@ export async function getStreakAndStatsAction(localToday: string): Promise<{
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const [dates, stats] = await Promise.all([
@@ -340,11 +379,6 @@ export async function getCalendarEntriesAction(): Promise<{
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const entries = await JournalService.getCalendarEntries(session.user.id);
     return { success: true, data: entries };
   } catch (err) {
@@ -360,11 +394,6 @@ export async function deleteEntryAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const deleted = await JournalService.deleteEntry(session.user.id, date);
@@ -384,11 +413,6 @@ export async function getAllEntriesAction(): Promise<{
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const entries = await JournalService.getAllEntriesForExport(
@@ -417,11 +441,6 @@ export async function getMediaEntriesAction(): Promise<{
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const entries = await JournalService.getAllEntriesForMedia(session.user.id);
     return { success: true, data: entries };
   } catch (err) {
@@ -432,18 +451,18 @@ export async function getMediaEntriesAction(): Promise<{
 
 export async function getEntrySyncListAction(): Promise<{
   success: boolean;
-  data?: { date: string; updatedAt: string }[];
+  data?: {
+    date: string;
+    updatedAt: string;
+    rev?: number;
+    deleted?: boolean;
+  }[];
   error?: string;
 }> {
   try {
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const list = await JournalService.getEntrySyncList(session.user.id);
@@ -453,6 +472,8 @@ export async function getEntrySyncListAction(): Promise<{
         item.updatedAt instanceof Date
           ? item.updatedAt.toISOString()
           : new Date(item.updatedAt).toISOString(),
+      rev: typeof item.rev === "number" ? item.rev : 0,
+      deleted: !!item.deletedAt,
     }));
 
     return { success: true, data };

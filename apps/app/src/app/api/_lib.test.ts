@@ -12,9 +12,6 @@ vi.mock("@/server/rate-limit", () => ({
   rateLimit: vi.fn(async () => ({ success: true })),
 }));
 vi.mock("@/server/logger", () => ({ logger: { error: vi.fn() } }));
-vi.mock("@/features/lock/services/lock-service", () => ({
-  LockService: { isSessionUnlocked: vi.fn(async () => true) },
-}));
 
 /** Mirrors Better Auth's thrown APIError shape. */
 function sessionError(statusCode: number) {

@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@withink/ui/card";
+import { cookies } from "next/headers";
 import { Skeleton } from "@withink/ui/skeleton";
 
 import { getRequestEncryptionSettings } from "@/lib/request-cache";
@@ -22,40 +16,27 @@ interface DashboardLowerGridProps {
 /** Skeleton that mirrors the lower dashboard grid while it streams in. */
 export function DashboardLowerGridSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      <Card className="border-border/60 space-y-4 border p-6">
-        <div className="space-y-2">
-          <Skeleton className="h-3.5 w-16" />
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-3.5 w-32" />
-        </div>
-        <div className="space-y-2.5 pt-2">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-[96%]" />
-          <Skeleton className="h-4 w-[88%]" />
-        </div>
-      </Card>
-
-      <Card className="border-border/60 space-y-4 border p-6">
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-3.5 w-36" />
-        </div>
-        <div className="space-y-4 pt-2">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="flex items-center justify-between p-1">
-              <div className="flex w-full items-center gap-3">
-                <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                <div className="w-full max-w-[150px] space-y-2">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-              </div>
-              <Skeleton className="h-4 w-4 shrink-0 rounded-full" />
+    <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+      {[0, 1].map((panel) => (
+        <div
+          key={panel}
+          className="border-border bg-card space-y-4 rounded-lg border p-[var(--surface-pad)]"
+          aria-hidden="true"
+        >
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-3 w-16" />
+          </div>
+          <div className="border-border border-t pt-4">
+            <Skeleton className="h-6 w-4/5" />
+            <div className="mt-4 space-y-2.5">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[96%]" />
+              <Skeleton className="h-4 w-[72%]" />
             </div>
-          ))}
+          </div>
         </div>
-      </Card>
+      ))}
     </div>
   );
 }
@@ -69,10 +50,12 @@ export default async function DashboardLowerGrid({
   userId,
   today,
 }: DashboardLowerGridProps) {
-  // Memoized per request; read first so ZK accounts skip the server journal
-  // reads entirely and render the local-first cards below.
-  const encryptionSettings = await getRequestEncryptionSettings(userId);
-  const encrypted = !!encryptionSettings?.isClientEncrypted;
+  // The on-device `withink-zk` hint skips the Redis settings read for a known
+  // ZK browser, so the lower grid streams without waiting on it.
+  const zkHint = !!(await cookies()).get("withink-zk")?.value;
+  const encrypted = zkHint
+    ? true
+    : !!(await getRequestEncryptionSettings(userId))?.isClientEncrypted;
 
   const [flashback, recentData] = encrypted
     ? ([null, null] as const)
@@ -86,7 +69,7 @@ export default async function DashboardLowerGrid({
   const recentEntries = recentData?.entries ?? [];
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
       {encrypted ? (
         <DashboardFlashbackLocal today={today} />
       ) : (
@@ -97,22 +80,25 @@ export default async function DashboardLowerGrid({
         />
       )}
 
-      <Card className="border-border border">
-        <CardHeader>
-          <CardTitle className="text-foreground font-serif text-lg font-semibold">
-            Recent Reflections
-          </CardTitle>
-          <CardDescription>Your latest journal entries</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-2">
+      <section
+        aria-labelledby="recent-entries-title"
+        className="border-border bg-card flex flex-col rounded-lg border px-[var(--surface-pad)] pt-[var(--surface-pad)] pb-3"
+      >
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="recent-entries-title" className="text-title text-foreground">
+            Recent entries
+          </h2>
+          <span className="text-readout text-muted-foreground">Latest 3</span>
+        </div>
+        <div className="border-border mt-3 border-t">
           <RecentReflectionsList
             initialEntries={recentEntries}
             today={today}
             encrypted={encrypted}
             local={encrypted}
           />
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

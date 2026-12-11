@@ -1,51 +1,14 @@
 import { z } from "zod";
 
+import { masterKeyProofSchema } from "./proof";
 import { dateStringSchema } from "./sync";
-import { unlockProofSchema } from "./unlock";
 
 /**
- * HTTP wire shapes for the native account surface: lock, encryption, letters,
+ * HTTP wire shapes for the native account surface: encryption, letters,
  * notifications, billing and account deletion. The Server Actions and the
  * route handlers validate with these same schemas, so a client cannot pass
  * something the other path would reject.
  */
-
-// ---------------------------------------------------------------------------
-// Lock
-// ---------------------------------------------------------------------------
-
-/** Exactly 4 to 6 numeric digits, matching the web passcode UI. */
-export const passcodeSchema = z
-  .string()
-  .min(4, "Passcode must be at least 4 digits")
-  .max(6, "Passcode cannot exceed 6 digits")
-  .regex(/^\d+$/, "Passcode must contain only numbers");
-
-export const updateLockSettingsSchema = z.object({
-  isLockEnabled: z.boolean(),
-  /** Present only when setting/rotating the passcode; validated when set. */
-  passcode: passcodeSchema.optional(),
-  autoLockTimeout: z.number().nonnegative().max(86400),
-  lockOnTabHide: z.boolean(),
-  /**
-   * Required to DISABLE the lock, or to rotate an existing passcode: either
-   * the current passcode or the master-key-derived unlock proof.
-   */
-  currentPasscode: passcodeSchema.optional(),
-  unlockProof: unlockProofSchema.optional(),
-});
-
-export type UpdateLockSettingsRequest = z.infer<
-  typeof updateLockSettingsSchema
->;
-
-export interface LockSettingsView {
-  isLockEnabled: boolean;
-  hasPasscode: boolean;
-  autoLockTimeout: number;
-  lockOnTabHide: boolean;
-  isUnlocked: boolean;
-}
 
 // ---------------------------------------------------------------------------
 // Client-side encryption
@@ -76,14 +39,14 @@ export const enableEncryptionRequestSchema = z.object({
   verificationCiphertext: verificationCiphertextSchema,
   /** Every existing entry, re-encrypted on the client. */
   entries: z.array(encryptedEntrySchema).max(10_000),
-  unlockProof: unlockProofSchema.optional(),
+  unlockProof: masterKeyProofSchema.optional(),
   kdfIterations: z.number().int().positive().optional(),
 });
 
 export const changeDiaryPasswordRequestSchema = z.object({
   action: z.literal("change-password"),
   verificationCiphertext: verificationCiphertextSchema,
-  unlockProof: unlockProofSchema,
+  unlockProof: masterKeyProofSchema,
   kdfIterations: z.number().int().positive().optional(),
 });
 

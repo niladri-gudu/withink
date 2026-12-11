@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@withink/ui/dialog";
 import { Input } from "@withink/ui/input";
-import { Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -20,9 +20,10 @@ import {
   exportKeyToHex,
   generateMasterKey,
   generateRandomSalt,
+  generateRecoveryCode,
 } from "@/lib/crypto-client";
 import { deriveKeyFromPasswordAsync } from "@/lib/crypto-worker-client";
-import { KDF_ITERATIONS, PIN_KDF_ITERATIONS } from "@/lib/kdf";
+import { KDF_ITERATIONS } from "@/lib/kdf";
 import { safeStorage } from "@/lib/safe-storage";
 import { countWords } from "@/lib/utils/text";
 import { useEncryption } from "@/providers/encryption-provider";
@@ -31,12 +32,11 @@ import {
   getPlaintextEntriesForMigrationAction,
 } from "@/features/encryption/actions/encryption-actions";
 
+import { buildRecoveryKey, downloadRecoveryKeyFile } from "../lib/recovery-key";
+
 interface ZkSetupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Whether this account has the Diary Lock enabled (with a bound PIN). */
-  diaryLockEnabled: boolean;
-  diaryHasPasscode: boolean;
 }
 
 /**
@@ -44,27 +44,46 @@ interface ZkSetupDialogProps {
  * primitive. Owns its form state; Radix owns focus trap/Escape — dismissal is
  * locked while the one-way migration is in flight.
  */
-export function ZkSetupDialog({
-  open,
-  onOpenChange,
-  diaryLockEnabled,
-  diaryHasPasscode,
-}: ZkSetupDialogProps) {
+export function ZkSetupDialog({ open, onOpenChange }: ZkSetupDialogProps) {
   const { setEncryptionSettings, setMasterKey } = useEncryption();
   const [zkPassword, setZkPassword] = React.useState("");
   const [zkPasswordConfirm, setZkPasswordConfirm] = React.useState("");
-  const [zkPINConfirm, setZkPINConfirm] = React.useState("");
   const [zkWarningChecked, setZkWarningChecked] = React.useState(false);
+  const [recoveryCode, setRecoveryCode] = React.useState("");
+  const [recoveryChecked, setRecoveryChecked] = React.useState(false);
   const [isMigrating, setIsMigrating] = React.useState(false);
 
-  const resetForm = () => {
+  // Generate the recovery code after mount so client/server renders agree.
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecoveryCode(generateRecoveryCode());
+  }, []);
+
+  const resetForm = React.useCallback(() => {
     setZkPassword("");
     setZkPasswordConfirm("");
-    setZkPINConfirm("");
     setZkWarningChecked(false);
+    setRecoveryChecked(false);
+    // Rotate the shown code: a code that was displayed and dismissed must not
+    // be reused as "the same" code on a later open.
+    setRecoveryCode(generateRecoveryCode());
+  }, []);
+
+  const handleCopyRecovery = async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryCode);
+      toast.success("Recovery key copied.");
+    } catch {
+      toast.error("Could not copy. Select the key and copy it manually.");
+    }
   };
 
   const handleMigrate = async () => {
+    if (isMigrating) return;
+    if (zkPassword.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
     if (zkPassword !== zkPasswordConfirm) {
       toast.error("Passwords do not match");
       return;
@@ -73,13 +92,13 @@ export function ZkSetupDialog({
       toast.error("Please confirm the data recovery warning");
       return;
     }
-    if (diaryLockEnabled && diaryHasPasscode && !zkPINConfirm) {
-      toast.error("Please enter your current 4-digit PIN");
+    if (!recoveryCode || !recoveryChecked) {
+      toast.error("Please save and confirm your recovery key");
       return;
     }
 
     setIsMigrating(true);
-    const toastId = toast.loading("Starting zero-knowledge migration...");
+    const toastId = toast.loading("Encrypting your journal...");
 
     try {
       // 1. Fetch plaintext entries from the server
@@ -92,7 +111,7 @@ export function ZkSetupDialog({
       const entries = fetchRes.entries;
 
       // 2. Generate random 16-byte salt and derive password key client-side
-      toast.loading("Deriving encryption keys...", { id: toastId });
+      toast.loading("Preparing your keys...", { id: toastId });
       const salt = generateRandomSalt();
       const passwordKey = await deriveKeyFromPasswordAsync(
         zkPassword,
@@ -103,6 +122,12 @@ export function ZkSetupDialog({
       // 3. Generate a secure random master key client-side
       const newMasterKey = await generateMasterKey();
       const masterKeyHex = await exportKeyToHex(newMasterKey);
+
+      // Second wrap of the master key, keyed by the recovery code the user is
+      // about to save. Only the wrapped key + a hash of the code reach the
+      // server; the helper re-unwraps it to prove it is valid.
+      // Wrap under the exact code shown to (and saved by) the user.
+      const recovery = await buildRecoveryKey(masterKeyHex, recoveryCode);
 
       // 4. Encrypt the master key with the password key
       const verificationCiphertext = await encryptText(
@@ -144,9 +169,9 @@ export function ZkSetupDialog({
         });
       }
 
-      // 6. Submit to the server. Bind the unlock proof so the lock's unlock
-      // cookie can only be minted with possession of this master key.
-      toast.loading("Saving secure database records...", { id: toastId });
+      // 6. Submit to the server. Bind the master-key proof so privileged
+      // operations require possession of this master key.
+      toast.loading("Saving your encrypted entries...", { id: toastId });
       const unlockProof = await deriveUnlockProofHex(newMasterKey);
       const enableRes = await enableClientEncryptionAction(
         salt,
@@ -154,24 +179,16 @@ export function ZkSetupDialog({
         encryptedEntries,
         unlockProof,
         KDF_ITERATIONS,
+        {
+          ciphertext: recovery.ciphertext,
+          salt: recovery.salt,
+          codeHash: recovery.codeHash,
+        },
       );
       if (!enableRes.success) {
         throw new Error(
           enableRes.error || "Failed to enable client encryption",
         );
-      }
-
-      // 7. If PIN lock is enabled, encrypt the master key with the PIN key
-      if (diaryLockEnabled && diaryHasPasscode && zkPINConfirm) {
-        const pinKey = await deriveKeyFromPasswordAsync(
-          zkPINConfirm,
-          salt,
-          PIN_KDF_ITERATIONS,
-        );
-        const encryptedMasterKey = await encryptText(masterKeyHex, pinKey);
-        safeStorage.setItem("withink_encrypted_master_key", encryptedMasterKey);
-      } else {
-        safeStorage.removeItem("withink_encrypted_master_key");
       }
 
       // Plaintext key caching is removed.
@@ -184,10 +201,13 @@ export function ZkSetupDialog({
         encryptionSalt: salt,
         verificationCiphertext,
         kdfIterations: KDF_ITERATIONS,
+        recoverySalt: recovery.salt,
+        recoveryCiphertext: recovery.ciphertext,
+        recoveryCreatedAt: new Date().toISOString(),
       });
       setMasterKey(newMasterKey);
 
-      toast.success("Diary Zero-Knowledge Encryption activated!", {
+      toast.success("Diary Password set. Your journal is encrypted.", {
         id: toastId,
       });
       onOpenChange(false);
@@ -212,22 +232,26 @@ export function ZkSetupDialog({
       open={open}
       onOpenChange={(next) => {
         if (!next && isMigrating) return;
+        // Clear secret fields and rotate the shown code on dismiss; Radix
+        // fires this for Escape, outside-click and the Cancel button.
+        if (!next) resetForm();
         onOpenChange(next);
       }}
     >
       <DialogContent
         size="sm"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         onEscapeKeyDown={blockDismiss}
         onPointerDownOutside={blockDismiss}
         onInteractOutside={blockDismiss}
       >
         <DialogHeader>
           <DialogTitle className="font-serif text-xl">
-            Set up Diary Password
+            Create a Diary Password
           </DialogTitle>
           <DialogDescription>
-            Establish a client-side decryption password. Your entries will be
-            decrypted/encrypted locally.
+            This encrypts your journal on this device. It is different from the
+            password you sign in with, and it never reaches our servers.
           </DialogDescription>
         </DialogHeader>
 
@@ -267,31 +291,59 @@ export function ZkSetupDialog({
             />
           </div>
 
-          {diaryLockEnabled && diaryHasPasscode && (
-            <div className="space-y-2">
-              <label
-                htmlFor="zk-setup-pin"
-                className="text-body-small text-foreground font-medium"
-              >
-                Confirm 4-digit PIN
-              </label>
-              <Input
-                id="zk-setup-pin"
-                type="password"
-                maxLength={4}
-                inputMode="numeric"
-                placeholder="Enter PIN passcode"
-                autoComplete="one-time-code"
-                value={zkPINConfirm}
-                onChange={(e) =>
-                  setZkPINConfirm(e.target.value.replace(/\D/g, ""))
-                }
-                disabled={isMigrating}
-              />
-              <p className="text-muted-foreground text-[10px]">
-                Required to secure your local browser key with your passcode
-                lock.
+          {recoveryCode && (
+            <div className="border-border space-y-3 rounded-xl border p-4">
+              <p className="text-body-small text-foreground font-medium">
+                Recovery key
               </p>
+              <p className="text-muted-foreground text-caption leading-relaxed">
+                Save this key now — it is shown only once. You&apos;ll need it
+                if you forget your Diary Password.
+              </p>
+              <div className="flex flex-wrap items-start gap-2">
+                <code className="bg-muted text-foreground block min-w-0 flex-1 basis-full rounded-md px-3 py-2 font-mono text-sm leading-relaxed tracking-wider break-words whitespace-pre-wrap select-all sm:basis-auto">
+                  {recoveryCode}
+                </code>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 px-4"
+                  onClick={() => void handleCopyRecovery()}
+                  disabled={isMigrating}
+                >
+                  Copy
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 gap-2 px-4"
+                  onClick={() => downloadRecoveryKeyFile(recoveryCode)}
+                  disabled={isMigrating}
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                  Download
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-caption">
+                The downloaded file is plain text — keep it private.
+              </p>
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  id="zk-recovery-warning"
+                  checked={recoveryChecked}
+                  onChange={(e) => setRecoveryChecked(e.target.checked)}
+                  disabled={isMigrating}
+                  className="border-border text-accent focus:ring-accent mt-0.5 h-5 w-5 rounded"
+                />
+                <label
+                  htmlFor="zk-recovery-warning"
+                  className="text-muted-foreground text-body-small cursor-pointer leading-relaxed select-none"
+                >
+                  I have saved this recovery key. I understand Withink cannot
+                  verify this or recover the key for me.
+                </label>
+              </div>
             </div>
           )}
 
@@ -306,10 +358,10 @@ export function ZkSetupDialog({
             />
             <label
               htmlFor="zk-warning"
-              className="text-muted-foreground cursor-pointer text-[11px] leading-relaxed select-none"
+              className="text-muted-foreground text-body-small cursor-pointer leading-relaxed select-none"
             >
-              I understand my journal is 100% zero-knowledge. If I lose my Diary
-              Password, my data cannot be recovered by anyone.
+              I understand that if I lose both my Diary Password and my recovery
+              key, nobody — not even withink — can recover my entries.
             </label>
           </div>
         </div>
@@ -323,22 +375,25 @@ export function ZkSetupDialog({
             Cancel
           </Button>
           <Button
+            type="button"
             onClick={() => void handleMigrate()}
             disabled={
               isMigrating ||
               !zkPassword ||
-              !zkPasswordConfirm ||
+              zkPassword.length < 8 ||
+              zkPassword !== zkPasswordConfirm ||
               !zkWarningChecked ||
-              (diaryLockEnabled && diaryHasPasscode && !zkPINConfirm)
+              !recoveryCode ||
+              !recoveryChecked
             }
           >
             {isMigrating ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Migrating
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                Encrypting…
               </>
             ) : (
-              "Migrate Journal"
+              "Encrypt my journal"
             )}
           </Button>
         </DialogFooter>

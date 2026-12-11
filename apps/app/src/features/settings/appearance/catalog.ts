@@ -1,7 +1,7 @@
 /**
- * Curated appearance catalog — now owned by `@withink/tokens/native` so the
- * web and Expo clients read one source. This module keeps the app-facing
- * type aliases and re-exports, preserving every existing import.
+ * Curated appearance catalog — owned by `@withink/tokens/native` so the web
+ * and Expo clients read one source. This module keeps the app-facing type
+ * aliases and re-exports, preserving every existing import.
  *
  * The ids MUST stay in sync with the pre-paint allowlists in `layout.tsx` and
  * the CSS selectors in `globals.css`; `@withink/tokens` owns the values.
@@ -14,6 +14,7 @@ import {
   getAccent,
   getFont,
   getPalette,
+  getUiFont,
   isAccentId,
   isAccentUnlocked,
   isFontId,
@@ -21,7 +22,10 @@ import {
   isPaletteId,
   isPaletteUnlocked,
   isTierUnlocked,
+  isUiFontId,
+  isUiFontUnlocked,
   PALETTES,
+  UI_FONTS,
   type AccentId,
   type AccentOption,
   type AppearanceTier,
@@ -29,6 +33,7 @@ import {
   type FontOption,
   type PaletteId,
   type PaletteOption,
+  type UiFontId,
 } from "@withink/tokens/native";
 
 import type { ResolvedPlan } from "@/features/billing/config/plans";
@@ -38,9 +43,11 @@ export {
   APPEARANCE_KEYS,
   FONTS,
   PALETTES,
+  UI_FONTS,
   getAccent,
   getFont,
   getPalette,
+  getUiFont,
   isAccentId,
   isAccentUnlocked,
   isFontId,
@@ -48,6 +55,8 @@ export {
   isPaletteId,
   isPaletteUnlocked,
   isTierUnlocked,
+  isUiFontId,
+  isUiFontUnlocked,
 };
 
 export type {
@@ -58,6 +67,7 @@ export type {
   FontOption,
   PaletteId,
   PaletteOption,
+  UiFontId,
 };
 
 export type AppearancePlan = ResolvedPlan;

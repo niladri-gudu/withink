@@ -1,5 +1,5 @@
 import { Redirect, Stack, usePathname } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppTabBar, TAB_BAR_HEIGHT } from '@/components/app-tab-bar';
@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useDiary } from '@/providers/diary-provider';
+import { describeError, useDiary } from '@/providers/diary-provider';
 import { LegacyMigrationScreen } from '@/screens/legacy-migration';
 import { UnlockGate } from '@/screens/unlock';
 
@@ -62,7 +62,9 @@ export default function AppLayout() {
               <Button
                 label="Sign out"
                 onPress={() => {
-                  void signOut();
+                  void signOut().catch((err) =>
+                    Alert.alert('Could not sign out', describeError(err)),
+                  );
                 }}
                 variant="ghost"
               />

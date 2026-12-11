@@ -36,6 +36,9 @@ const nextConfig: NextConfig = {
   ],
 
   experimental: {
+    // Reuse client-side RSC payloads for back/forward and quick tab switches
+    // so local-first navigation does not re-render the shell on every hop.
+    staleTimes: { dynamic: 30, static: 180 },
     // Minify server bundles: smaller cold-start parse cost on Vercel. Next 16
     // defaults to true; the old explicit `false` only slowed cold starts.
     serverMinification: true,
@@ -64,12 +67,12 @@ const nextConfig: NextConfig = {
 
     const cspHeader = `
       default-src 'self';
-      script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://*.googletagmanager.com;
+      script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"};
       script-src-attr 'none';
       style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
       img-src 'self' blob: data: https://lh3.googleusercontent.com https://${R2_PUBLIC_HOST};
       font-src 'self' data: https://fonts.gstatic.com;
-      connect-src 'self' ${isProd ? "" : "ws: wss:"} ${R2_UPLOAD_HOST} https://${R2_PUBLIC_HOST} https://fonts.googleapis.com https://fonts.gstatic.com https://*.googletagmanager.com https://*.google-analytics.com;
+      connect-src 'self' ${isProd ? "" : "ws: wss:"} ${R2_UPLOAD_HOST} https://${R2_PUBLIC_HOST} https://fonts.googleapis.com https://fonts.gstatic.com;
       object-src 'none';
       worker-src 'self' blob:;
       child-src 'self' blob:;

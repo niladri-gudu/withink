@@ -10,13 +10,16 @@ export interface EncryptionSettings {
   encryptionSalt: string;
   verificationCiphertext: string;
   kdfIterations: number;
-}
-
-export interface LockSettings {
-  isLockEnabled: boolean;
-  hasPasscode: boolean;
-  autoLockTimeout: number;
-  lockOnTabHide: boolean;
+  /**
+   * The master key wrapped with a recovery-code-derived key. Optional so
+   * accounts created before recovery keys existed still type-check; the client
+   * uses it to restore access when the Diary Password is forgotten.
+   */
+  recoveryCiphertext?: string;
+  /** Salt used to derive the recovery key from the recovery code. */
+  recoverySalt?: string;
+  /** ISO timestamp of the last recovery-key creation, or null when unset. */
+  recoveryCreatedAt?: string | null;
 }
 
 /** Display-only account hint cached on-device for the shell. Never trusted
@@ -38,7 +41,6 @@ export interface LocalProfile {
   createdAt: string;
   updatedAt: string;
   encryption: EncryptionSettings;
-  lock: LockSettings;
   /** Display-only account hint; null for a purely local profile. */
   user: LocalUserHint | null;
   /** Last plan seen from the server; UI-only, never authoritative. */

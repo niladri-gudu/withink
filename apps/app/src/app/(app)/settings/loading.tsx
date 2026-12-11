@@ -5,18 +5,21 @@ import {
   PageLoadingShell,
 } from "@/features/app-shell/components/page-loading";
 
-/** One settings section card: icon tile + serif title + description, then body rows. */
+/**
+ * One settings section, ruled rather than carded to mirror the real page:
+ * heading + description, a hairline, then body rows.
+ */
 function SectionSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border p-6 shadow-sm sm:p-8">
+    <div className="border-border border-t pt-6">
       <div className="flex items-start gap-4">
-        <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
-        <div className="space-y-2 pt-1">
+        <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+        <div className="space-y-2 pt-0.5">
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
       </div>
-      <div className="mt-7 space-y-3">
+      <div className="mt-5 space-y-3">
         {Array.from({ length: rows }).map((_, i) => (
           <Skeleton key={i} className="h-11 w-full rounded-lg" />
         ))}
@@ -31,12 +34,12 @@ export default function SettingsLoading() {
       <PageLoadingHeader
         runningHead="Settings"
         eyebrow="tune the desk to suit the writer"
-        title="Diary"
+        title="Your private"
         accent="settings."
-        description="Adjust your writing experience and preferences"
+        description="Profile, privacy, reminders, appearance, and the data you own — everything in one place."
       />
 
-      <div className="w-full space-y-6">
+      <div className="w-full space-y-8">
         <SectionSkeleton rows={2} />
         <SectionSkeleton rows={1} />
         <SectionSkeleton rows={2} />

@@ -14,30 +14,43 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Headphones,
   Highlighter,
   Image as ImageIcon,
+  Keyboard,
   Link as LinkIcon,
   ListOrdered,
   Quote,
   RemoveFormatting,
+  SquareCheck,
   Strikethrough,
+  Unlink,
   type LucideIcon,
 } from "lucide-react";
 
 import { useFormatState } from "./format-state";
 
 export type FormatAction =
+  | "unlink"
   | "h1"
   | "h2"
   | "h3"
   | "strike"
   | "highlight"
   | "orderedList"
+  | "taskList"
   | "quote"
   | "code"
   | "clear"
   | "link"
   | "image";
+
+export interface FormattingFocusTools {
+  typewriterEnabled: boolean;
+  onToggleTypewriter: () => void;
+  ambientSound: "none" | "rain" | "library" | "forest";
+  onCycleAmbient: () => void;
+}
 
 interface FormattingSheetProps {
   editor: Editor;
@@ -45,6 +58,12 @@ interface FormattingSheetProps {
   onOpenChange: (open: boolean) => void;
   /** The toolbar executes actions (and decides what closes when). */
   onSelect: (action: FormatAction) => void;
+  /**
+   * Zen extras that would otherwise widen the phone toolbar past the
+   * viewport. Rendered only while focus mode is on, and only on phones (the
+   * primary row keeps its buttons on larger screens).
+   */
+  focusTools?: FormattingFocusTools;
 }
 
 function FormatRow({
@@ -70,8 +89,8 @@ function FormatRow({
       }}
       className={
         active
-          ? "bg-accent/10 text-accent hover:bg-accent/15 flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left font-serif text-sm font-medium transition-colors"
-          : "text-foreground hover:bg-muted flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left font-serif text-sm transition-colors"
+          ? "bg-accent-soft text-foreground focus-visible:ring-ring text-body-small flex h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          : "text-foreground hover:bg-muted focus-visible:ring-ring text-body-small flex h-11 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
       }
     >
       <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -101,6 +120,7 @@ export function FormattingSheet({
   open,
   onOpenChange,
   onSelect,
+  focusTools,
 }: FormattingSheetProps) {
   const state = useFormatState(editor);
 
@@ -110,7 +130,7 @@ export function FormattingSheet({
         <SheetHeader>
           <SheetTitle>Formatting</SheetTitle>
           <SheetDescription>
-            Structure for the page, set in small strokes.
+            Headings, marks and blocks for this page.
           </SheetDescription>
         </SheetHeader>
 
@@ -169,7 +189,43 @@ export function FormattingSheet({
                 active={state.isOrderedList}
                 onClick={() => onSelect("orderedList")}
               />
+              <FormatRow
+                icon={SquareCheck}
+                label="Checklist"
+                active={state.isTaskList}
+                onClick={() => onSelect("taskList")}
+              />
             </div>
+
+            {focusTools ? (
+              <div
+                role="group"
+                aria-label="Focus tools"
+                className="mt-1 flex flex-col gap-0.5 sm:hidden"
+              >
+                <RowDivider />
+                <FormatRow
+                  icon={Keyboard}
+                  label={
+                    focusTools.typewriterEnabled
+                      ? "Mute key clicks"
+                      : "Key clicks while writing"
+                  }
+                  active={focusTools.typewriterEnabled}
+                  onClick={focusTools.onToggleTypewriter}
+                />
+                <FormatRow
+                  icon={Headphones}
+                  label={
+                    focusTools.ambientSound === "none"
+                      ? "Ambient sound: off"
+                      : `Ambient sound: ${focusTools.ambientSound}`
+                  }
+                  active={focusTools.ambientSound !== "none"}
+                  onClick={focusTools.onCycleAmbient}
+                />
+              </div>
+            ) : null}
 
             <RowDivider />
 
@@ -201,6 +257,13 @@ export function FormattingSheet({
                 active={state.isLink}
                 onClick={() => onSelect("link")}
               />
+              {state.isLink && (
+                <FormatRow
+                  icon={Unlink}
+                  label="Remove link"
+                  onClick={() => onSelect("unlink")}
+                />
+              )}
               <FormatRow
                 icon={ImageIcon}
                 label="Add image"

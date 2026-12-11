@@ -94,6 +94,43 @@ describe("syncPushEntrySchema", () => {
   });
 });
 
+describe("revision-aware push contract", () => {
+  const base = { date: "2026-11-26", today: "2026-11-26" };
+
+  it("accepts the legacy baseUpdatedAt payload shape", () => {
+    const parsed = syncPushEntrySchema.parse({
+      ...base,
+      baseUpdatedAt: "2026-11-26T10:00:00.000Z",
+    });
+    expect(parsed.baseRev).toBeUndefined();
+    expect(parsed.baseUpdatedAt).toBe("2026-11-26T10:00:00.000Z");
+  });
+
+  it("accepts the revision-aware baseRev payload shape", () => {
+    const parsed = syncPushEntrySchema.parse({ ...base, baseRev: 4 });
+    expect(parsed.baseRev).toBe(4);
+    // Modern clients need not send the legacy timestamp.
+    expect(parsed.baseUpdatedAt).toBeUndefined();
+  });
+
+  it("keeps baseRev optional for a brand-new local entry", () => {
+    expect(syncPushEntrySchema.parse(base).baseRev).toBeUndefined();
+  });
+
+  it("accepts an explicit restore and rejects a negative revision", () => {
+    expect(
+      syncPushEntrySchema.safeParse({ ...base, baseRev: 0, restore: true })
+        .success,
+    ).toBe(true);
+    expect(
+      syncPushEntrySchema.safeParse({ ...base, baseRev: -1 }).success,
+    ).toBe(false);
+    expect(
+      syncPushEntrySchema.safeParse({ ...base, baseRev: 1.5 }).success,
+    ).toBe(false);
+  });
+});
+
 describe("batch schemas", () => {
   it("enforces the bulk limit on pull and push", () => {
     expect(syncPullRequestSchema.safeParse({ dates: dates(50) }).success).toBe(

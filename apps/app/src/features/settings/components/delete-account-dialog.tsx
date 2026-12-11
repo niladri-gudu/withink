@@ -10,11 +10,13 @@ import {
 } from "@withink/ui/dialog";
 import { Input } from "@withink/ui/input";
 import { cn } from "@withink/utils";
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { authClient, clearSessionCookies } from "@/lib/auth-client";
+import { diaryCacheDB } from "@/lib/diary-cache-db";
 import { clearSwCaches } from "@/lib/sw-cache";
+import { clearZkHintCookie } from "@/features/profile/local-profile";
 
 import { deleteAccountAction } from "../actions/settings-actions";
 
@@ -26,7 +28,7 @@ interface DeleteAccountDialogProps {
 }
 
 /**
- * Account-deletion confirmation on the Phase-1 Dialog primitive. Owns the
+ * Account-deletion confirmation on the Dialog primitive. Owns the
  * type-DELETE + password confirmation state; Radix owns focus trap/Escape —
  * dismissal is locked while deletion runs.
  */
@@ -63,7 +65,14 @@ export function DeleteAccountDialog({
       }
 
       toast.success("Diary dissolved successfully", { id: toastId });
-      await clearSwCaches();
+      // The account is gone server-side: drop the local encrypted cache and
+      // queue too, so a later sign-in on this browser cannot resurrect stale
+      // edits or show another identity's local-first profile.
+      clearZkHintCookie();
+      await Promise.all([
+        clearSwCaches(),
+        diaryCacheDB.clearCurrentAccount(),
+      ]).catch(() => {});
       clearSessionCookies();
       await authClient.signOut();
       window.location.href = "/login";
@@ -97,44 +106,67 @@ export function DeleteAccountDialog({
         onPointerDownOutside={blockDismiss}
         onInteractOutside={blockDismiss}
       >
-        <div className="space-y-3 text-center">
-          <div className="bg-destructive/10 text-destructive mx-auto flex h-12 w-12 items-center justify-center rounded-full">
-            <AlertTriangle className="h-6 w-6" />
-          </div>
+        <div className="space-y-2">
+          <p className="text-readout text-destructive flex items-center gap-2">
+            <span aria-hidden="true" className="bg-destructive h-px w-6" />
+            Irreversible
+          </p>
           <DialogTitle className="text-h3 text-foreground">
             Delete your account?
           </DialogTitle>
-          <DialogDescription className="text-body-small text-muted-foreground">
-            This permanently erases every entry and memory. To confirm, type{" "}
-            <span className="text-foreground font-semibold">DELETE</span> below.
+          <DialogDescription>
+            This permanently erases every entry, letter and photo. Nothing can
+            be recovered afterwards — download an archive first if you want to
+            keep your writing.
           </DialogDescription>
         </div>
 
         <div className="space-y-4">
-          <Input
-            placeholder="Type DELETE"
-            value={deleteConfirmText}
-            onChange={(e) => setDeleteConfirmText(e.target.value)}
-            disabled={isDeleting}
-            autoComplete="off"
-            className="text-center tracking-widest"
-          />
-          {hasCredentialAccount && (
+          <div className="space-y-2">
+            <label
+              htmlFor="delete-confirm"
+              className="text-body-small text-foreground block font-medium"
+            >
+              Type <span className="text-readout">DELETE</span> to confirm
+            </label>
             <Input
-              type="password"
-              placeholder="Confirm your password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
+              id="delete-confirm"
+              placeholder="DELETE"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
               disabled={isDeleting}
-              autoComplete="current-password"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              className="text-readout h-11 tracking-[0.2em]"
             />
+          </div>
+          {hasCredentialAccount && (
+            <div className="space-y-2">
+              <label
+                htmlFor="delete-password"
+                className="text-body-small text-foreground block font-medium"
+              >
+                Your password
+              </label>
+              <Input
+                id="delete-password"
+                type="password"
+                placeholder="Confirm your password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                disabled={isDeleting}
+                autoComplete="current-password"
+                className="h-11"
+              />
+            </div>
           )}
-          <div className="flex gap-3">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={isDeleting}
-              className="flex-1"
+              className="sm:min-w-24"
             >
               Cancel
             </Button>
@@ -142,14 +174,14 @@ export function DeleteAccountDialog({
               variant="destructive"
               onClick={() => void handleDelete()}
               disabled={isDeleting || deleteConfirmText !== "DELETE"}
-              className={cn("flex-1 gap-2")}
+              className={cn("gap-2 sm:min-w-32")}
             >
               {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               )}
-              Delete
+              {isDeleting ? "Deleting…" : "Delete account"}
             </Button>
           </div>
         </div>

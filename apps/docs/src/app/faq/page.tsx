@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@withink/ui/button";
 
 import { registerUrl } from "@/config/env";
+import { FaqAccordion } from "@/components/faq-accordion";
 import { JsonLd } from "@/components/json-ld";
 import { ReadingPage } from "@/components/reading-shell";
 import { SiteFooter } from "@/components/site-footer";
@@ -12,13 +13,14 @@ import { SiteHeader } from "@/components/site-header";
 export const metadata: Metadata = {
   title: "FAQ",
   description:
-    "Straight answers about withink.: encryption and privacy, what happens if you forget your Diary Password, exporting your journal, pricing, offline use, and more.",
+    "Straight answers about withink.: encryption and privacy, how your recovery key resets a forgotten Diary Password, exporting your journal, pricing, offline use, and more.",
   alternates: {
     canonical: "/faq",
   },
 };
 
 interface FaqItem {
+  id: string;
   question: string;
   /** Plain-text answer for JSON-LD (no JSX). */
   answer: string;
@@ -27,103 +29,120 @@ interface FaqItem {
 
 const FAQS: FaqItem[] = [
   {
+    id: "read-entries",
     question: "Can withink read my entries?",
     answer:
       "No. Your journal is encrypted in your browser with a key derived from your Diary Password, and that key never leaves your device. The server stores only ciphertext, so withink — and anyone who might breach its database — cannot read your entries.",
     body: (
-      <>
+      <p>
         No. Your journal is encrypted in your browser with a key derived from
         your Diary Password, and that key never leaves your device. The server
         stores only ciphertext — so withink, and anyone who broke into our
         database, cannot read your entries.
-      </>
+      </p>
     ),
   },
   {
+    id: "forgot-password",
     question: "What happens if I forget my Diary Password?",
     answer:
-      "Your entries cannot be recovered. Because the encryption key is derived from your Diary Password and is never stored on our servers, there is no reset, backup, or recovery key. Only you can unlock your pages, so please keep a safe record of your password.",
+      "You reset it with your recovery key. When you set your Diary Password, you also create a recovery key — 32 characters you save yourself. Withink holds no usable recovery key: the server keeps only a wrapped copy and a one-way hash, so we cannot read your journal. Enter your recovery key on the unlock screen to choose a new Diary Password; every entry stays encrypted and readable. If you lose both your Diary Password and your recovery key, nobody, including us, can recover your entries.",
     body: (
-      <>
-        Your entries cannot be recovered. The encryption key is derived from
-        your Diary Password and is never stored on our servers, so there is no
-        reset, backup, or recovery key. Only you can unlock your pages — please
-        keep a safe record of your password.
-      </>
+      <p>
+        You reset it with your recovery key. When you set up your Diary
+        Password, you also create a recovery key — 32 characters you save
+        yourself. We hold no usable recovery key: the server keeps only a
+        wrapped copy and a one-way hash, so we cannot read your journal. On the
+        unlock screen, choose &ldquo;Forgot your Diary Password?&rdquo;, enter
+        your recovery key, and set a new one — every entry stays encrypted and
+        readable. If you lose both your Diary Password and your recovery key,
+        nobody, including us, can recover your entries.
+      </p>
     ),
   },
   {
+    id: "export",
     question: "Can I export my journal?",
     answer:
       "Yes. You can export your whole journal at any time as plain text files in a ZIP archive, along with your photos and letters. There is no lock-in and no export fee.",
     body: (
-      <>
+      <p>
         Yes. Export your whole journal at any time as plain text files in a ZIP
         archive, along with your photos and letters. No lock-in, no export fee.
-      </>
+      </p>
     ),
   },
   {
+    id: "free",
     question: "Is withink free?",
     answer:
-      "Writing, reading, and editing your past entries are free forever. Paid plans add longer memory, more photo storage, and more devices, but they never lock away what you already created.",
+      "Writing, reading, and editing your past entries are free forever. Every plan includes automatic encrypted cloud backup. Paid plans add longer memory, more photo storage, and encrypted sync across more devices, but they never lock away what you already created.",
     body: (
-      <>
-        Writing, reading, and editing your past entries are free forever. Paid
-        plans add longer memory, more photo storage, and more devices — but they
-        never lock away what you already created. See{" "}
-        <Link
-          href="/pricing"
-          className="text-accent underline-offset-4 hover:underline"
-        >
-          pricing
-        </Link>
-        .
-      </>
+      <p>
+        Writing, reading, and editing your past entries are free forever. Every
+        plan includes automatic encrypted cloud backup. Paid plans add longer
+        memory, more photo storage, and encrypted sync across more devices — but
+        they never lock away what you already created. See{" "}
+        <Link href="/pricing">pricing</Link>.
+      </p>
     ),
   },
   {
+    id: "one-a-day",
     question: "How does one-entry-a-day work?",
     answer:
       "Each day has one page. You write your entry for the day, and recent days can be filled in up to your plan's backfill window. The limit is there to keep the habit gentle rather than to hide anything — every page stays yours to read and edit.",
     body: (
-      <>
+      <p>
         Each day has one page. You write the entry for today, and recent days
         can be filled in up to your plan&apos;s backfill window. The limit keeps
         the habit gentle rather than a backlog to clear — every page stays yours
         to read and edit.
-      </>
+      </p>
     ),
   },
   {
+    id: "offline",
     question: "Does it work offline?",
     answer:
-      "Yes. Your recent journal is kept on your device, so you can read and write without a connection. Changes sync back once you are online again.",
+      "Yes. Pages you have recently opened reopen on this device without a connection, and you can keep reading and writing locally. A page this device has never opened needs one online visit first, and pages created before zero-knowledge encryption may also need a connection. Changes sync to your encrypted backup once you are back online.",
     body: (
-      <>
-        Yes. Your recent journal is kept on your device, so you can read and
-        write without a connection. Changes sync back once you&apos;re online
-        again.
-      </>
+      <p>
+        Yes. Pages you have recently opened reopen on this device without a
+        connection, and you can keep reading and writing locally. A page this
+        device has never opened needs one online visit first, and pages created
+        before zero-knowledge encryption may also need a connection. Changes
+        sync to your encrypted backup once you&apos;re back online.
+      </p>
     ),
   },
   {
+    id: "devices",
+    question: "How many devices can I use?",
+    answer:
+      "Free keeps one device signed in at a time, and your automatic encrypted backup lets you restore your journal on a replacement device. Plus allows three devices and Pro unlimited, with encrypted sync between them.",
+    body: (
+      <p>
+        Free keeps one device signed in at a time, and your automatic encrypted
+        backup lets you restore your journal on a replacement device. Plus
+        allows three devices and Pro unlimited, with encrypted sync between
+        them. See <Link href="/pricing">pricing</Link>.
+      </p>
+    ),
+  },
+  {
+    id: "tracking",
     question: "Do you track me or show ads?",
     answer:
-      "No. There are no analytics scripts, ad trackers, or advertising networks on withink. We set only a sign-in session cookie and a theme preference cookie.",
+      "No advertising networks and no selling your data. We use privacy-respecting performance and error monitoring; your journal content is encrypted and never included.",
     body: (
-      <>
-        No. There are no analytics scripts, ad trackers, or advertising
-        networks. We set only a sign-in session cookie and a theme preference
-        cookie. Read the{" "}
-        <Link
-          href="/privacy"
-          className="text-accent underline-offset-4 hover:underline"
-        >
-          privacy page
-        </Link>{" "}
-        for the full list.
-      </>
+      <p>
+        No. There are no advertising networks, ad trackers, or data brokers. We
+        use privacy-respecting performance and error monitoring so the app stays
+        reliable; your journal content is encrypted on your device and is never
+        included. Read the <Link href="/privacy">privacy page</Link> for the
+        full list of cookies and providers.
+      </p>
     ),
   },
 ];
@@ -142,12 +161,13 @@ const faqJsonLd = {
 };
 
 export default function FaqPage() {
+  const ctaHref = registerUrl();
+
   return (
     <div className="flex min-h-screen flex-col">
       <JsonLd data={faqJsonLd} />
-      <SiteHeader />
+      <SiteHeader ctaHref={ctaHref} />
       <ReadingPage
-        eyebrow="Field notes"
         title="Questions, answered honestly."
         intro={
           <p>
@@ -161,35 +181,39 @@ export default function FaqPage() {
             .
           </p>
         }
+        meta={
+          <>
+            <span>Field notes</span>
+            <span aria-hidden="true">/</span>
+            <span>{String(FAQS.length).padStart(2, "0")} questions</span>
+          </>
+        }
       >
-        <dl className="space-y-6">
-          {FAQS.map((item) => (
-            <div
-              key={item.question}
-              className="border-border/70 space-y-2 border-b pb-6 last:border-0 last:pb-0"
-            >
-              <dt className="text-foreground font-serif text-lg font-bold">
-                {item.question}
-              </dt>
-              <dd>{item.body}</dd>
-            </div>
-          ))}
-        </dl>
+        <FaqAccordion
+          defaultOpenId={FAQS[0]?.id}
+          items={FAQS.map((item) => ({
+            id: item.id,
+            question: item.question,
+            body: item.body,
+          }))}
+        />
 
-        <div className="border-border/70 flex flex-col items-start gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm">
+        <section
+          aria-label="Open your journal"
+          className="border-border mt-12 flex flex-col items-start gap-4 border-t pt-8 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-muted-foreground text-body m-0 font-sans">
             Ready when you are — your first page is free.
           </p>
-          <Button asChild className="h-11 rounded-xl px-5">
-            <a href={registerUrl()}>
-              <span className="tracking-[0.16em] uppercase">
-                Open your diary
-              </span>
-            </a>
+          <Button
+            asChild
+            className="bg-accent text-accent-foreground hover:bg-accent/90 h-11 px-5"
+          >
+            <a href={ctaHref}>Open your journal</a>
           </Button>
-        </div>
+        </section>
       </ReadingPage>
-      <SiteFooter />
+      <SiteFooter ctaHref={ctaHref} />
     </div>
   );
 }

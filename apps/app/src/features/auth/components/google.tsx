@@ -73,13 +73,14 @@ export function GoogleOAuthButton({
       <Button
         type="button"
         variant="outline"
-        className="text-muted-foreground hover:bg-muted/40 hover:text-foreground h-11 w-full cursor-pointer font-serif text-xs uppercase transition-transform hover:scale-[1.01] active:scale-[0.99]"
+        size="lg"
+        className="h-11 w-full bg-transparent"
         onClick={handleClick}
         disabled={isPending || formDisabled}
         aria-busy={isPending}
       >
         {isPending ? (
-          <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
         ) : (
           <GoogleIcon />
         )}
@@ -89,7 +90,7 @@ export function GoogleOAuthButton({
         <p
           role="alert"
           aria-live="assertive"
-          className="text-destructive px-1 text-center font-serif text-[10px] leading-relaxed tracking-tight uppercase"
+          className="text-caption text-destructive"
         >
           {error}
         </p>
@@ -102,7 +103,7 @@ export function GoogleIcon() {
   return (
     <svg
       aria-hidden="true"
-      className="mr-2 h-4 w-4 shrink-0"
+      className="h-4 w-4 shrink-0"
       viewBox="0 0 24 24"
     >
       <path

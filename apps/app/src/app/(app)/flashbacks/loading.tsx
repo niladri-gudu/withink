@@ -1,43 +1,39 @@
-import { Card, CardContent, CardHeader } from "@withink/ui/card";
 import { Skeleton } from "@withink/ui/skeleton";
 
 import {
-  PageLoadingHeader,
+  PageHeaderSkeleton,
   PageLoadingShell,
 } from "@/features/app-shell/components/page-loading";
 
 export default function FlashbacksLoading() {
   return (
     <PageLoadingShell>
-      <PageLoadingHeader
+      <PageHeaderSkeleton
         runningHead="Flashbacks"
-        eyebrow="memories find their way back"
-        title="Past"
+        title="The"
         accent="flashbacks."
-        description="Reconnect with your past reflections"
-        action={<Skeleton className="h-9 w-28 rounded-full" />}
+        description="The same sky, returning. Past days resurface here — never as a notification, only when you look."
+        action={
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-32" />
+            <Skeleton className="h-10 w-20" />
+          </div>
+        }
       />
 
-      <Card className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border shadow-sm">
-        <CardHeader className="space-y-3 pb-2">
+      <div className="border-border grid gap-8 border-t pt-8 lg:grid-cols-[9rem_minmax(0,1fr)] lg:gap-12">
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-24" />
           <Skeleton className="h-3 w-28" />
-          <Skeleton className="h-8 w-2/3 max-w-sm" />
-          <Skeleton className="h-4 w-40" />
-        </CardHeader>
-        <CardContent className="space-y-4 pt-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton
-              key={i}
-              className="h-4"
-              style={{ width: `${[100, 96, 92, 98, 88, 60][i]}%` }}
-            />
+          <Skeleton className="h-3 w-20" />
+        </div>
+        <div className="space-y-4">
+          <Skeleton className="h-10 w-3/4" />
+          {[100, 96, 90, 100, 84].map((w, i) => (
+            <Skeleton key={i} className="h-5" style={{ width: `${w}%` }} />
           ))}
-          <div className="flex gap-3 pt-4">
-            <Skeleton className="h-10 w-32 rounded-full" />
-            <Skeleton className="h-10 w-32 rounded-full" />
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </PageLoadingShell>
   );
 }

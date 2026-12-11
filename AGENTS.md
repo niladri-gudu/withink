@@ -4,7 +4,7 @@ Turborepo + pnpm monorepo for Withink, a private journaling app (Next.js 16, Rea
 
 ## Canonical docs (read before coding)
 
-`internal-docs/` is the source of truth. `internal-docs/CLAUDE.md` is the full engineering guide (architecture rules, design rules, security, Definition of Done). Read in order: `PROJECT_STATE.md` → `IMPLEMENTATION_PLAN.md` → `ARCHITECTURE.md` → `DESIGN_SYSTEM.md` → `PRD.md`. Update `PROJECT_STATE.md` after meaningful milestones.
+`internal-docs/` is the source of truth. `internal-docs/CLAUDE.md` is the full engineering guide (architecture rules, design rules, security, Definition of Done). Read in order: `PROJECT_STATE.md` → `ARCHITECTURE.md` → `DESIGN_SYSTEM.md` → `PRD.md`. Update `PROJECT_STATE.md` after meaningful milestones.
 
 ## Layout
 
@@ -36,7 +36,8 @@ pnpm format             # prettier --write .   (note: *.md ignored)
 - Server env is zod-validated lazily in `apps/app/src/config/env.ts` (`server-only`; first runtime read throws if missing).
 - Templates: `apps/app/.env.development.example`, `apps/app/.env.production.example`. Copy to `.env.local` for local dev.
 - `IS_PROD=false` selects the `withink_dev` DB and local-scope cookies. **Never** set `IS_PROD=true` locally — it hits the prod DB and prod cookies.
-- Node is pinned (`.nvmrc` 24.15.0, engines `>=24.11.1 <25`, pnpm 10.27.0). On Windows, do not casually bump Node: newer versions have a c-ares regression that breaks `mongodb+srv://` SRV resolution (see `.npmrc`).
+- Node is pinned (`.nvmrc` 24.11.1, engines `>=24.11.1 <25`, pnpm 10.27.0). On Windows, do not casually bump Node: newer versions have a c-ares regression that breaks `mongodb+srv://` SRV resolution (see `.npmrc`).
+- Secret scanning: `pnpm secret:scan` (full git history) and `pnpm secret:scan:tree` (working tree) use `.gitleaks.toml`; both run in CI. Dependency audit: `pnpm audit:deps`. Requires `gitleaks` v8.30.1+ on `PATH`.
 - Tests mock `@/config/env` in `vitest.setup.ts`, so tests run with no real env / no DB.
 - Production monitoring (Sentry, Better Stack, Speed Insights), its env vars, and the plaintext scrubber contract are documented in `internal-docs/MONITORING.md`.
 

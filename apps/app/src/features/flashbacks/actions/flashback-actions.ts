@@ -2,7 +2,6 @@
 
 import { getRequestSession } from "@/lib/request-cache";
 import { handleError } from "@/server/errors";
-import { LockService } from "@/features/lock/services/lock-service";
 
 import {
   FlashbackService,
@@ -18,11 +17,6 @@ export async function refreshFlashbackAction(localToday: string): Promise<{
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const data = await FlashbackService.refreshFlashback(

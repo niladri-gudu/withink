@@ -6,7 +6,6 @@ import { Button } from "@withink/ui/button";
 import { HardDrive, Loader2, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
 
-import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   getPersistentStorageStatus,
   getStorageEstimate,
@@ -14,11 +13,14 @@ import {
 } from "@/lib/persistent-storage";
 import { getLocalDateString } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   BACKUP_RECORDED_EVENT,
   readLastExportAt,
 } from "@/features/export/lib/backup-timestamp";
 import { diaryCacheService } from "@/features/journal/services/diary-cache-service";
+
+import { ReadoutRow, SettingNote } from "./settings-ui";
 
 type StorageStatus = "persisted" | "denied" | "unsupported";
 
@@ -42,8 +44,8 @@ function describeBackup(at: number | null): string {
 }
 
 /**
- * "Your data" → device storage row: eviction protection, space used, the last
- * backup age, and the local-cache repair action. The cache is derived data, so
+ * "On this device" body: eviction protection, space used, the last backup
+ * age, and the local-cache repair action. The cache is derived data, so
  * rebuilding it never touches the cloud copy or the diary password.
  */
 export function LocalDataCard() {
@@ -119,9 +121,16 @@ export function LocalDataCard() {
         masterKey,
         today,
       );
-      if (flush.failed.length > 0) {
+      if (
+        flush.failed.length > 0 ||
+        flush.rejected.length > 0 ||
+        flush.conflicted.length > 0
+      ) {
+        // A rebuild discards the local entry stores. Refuse while anything is
+        // still only on this device — including a terminally rejected page or
+        // an unresolved conflict, which must never be silently dropped.
         toast.error(
-          "Some changes still need to sync. Reconnect and try rebuilding again.",
+          "Some changes are still only on this device. Resolve them, then rebuild.",
         );
         return;
       }
@@ -154,13 +163,10 @@ export function LocalDataCard() {
   // The local cache only exists for zero-knowledge accounts.
   if (!isClientEncrypted) {
     return (
-      <div className="flex items-start gap-3">
-        <HardDrive className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
-        <p className="text-muted-foreground text-sm">
-          This account saves entries directly to the cloud, so there is no
-          on-device cache to protect.
-        </p>
-      </div>
+      <SettingNote icon={HardDrive}>
+        This account saves entries directly to the cloud, so there is no
+        on-device cache to protect.
+      </SettingNote>
     );
   }
 
@@ -176,61 +182,60 @@ export function LocalDataCard() {
 
   return (
     <div className="space-y-5">
-      <div className="space-y-1">
-        <h3 className="text-foreground font-serif text-base font-semibold">
-          On this device
-        </h3>
-        <p className="text-muted-foreground text-sm">
-          Your journal is encrypted in this browser. Keep it protected and back
-          it up; the cloud copy is only as fresh as your last sync.
-        </p>
+      <SettingNote>
+        Your journal is encrypted in this browser. Keep it protected and back it
+        up; the cloud copy is only as fresh as your last sync.
+      </SettingNote>
+
+      <dl className="border-border/60 border-t">
+        <ReadoutRow
+          label="Storage protection"
+          status
+          value={
+            <span className="inline-flex items-center gap-1.5">
+              {protectedStorage ? (
+                <ShieldCheck className="text-accent h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <ShieldQuestion
+                  className="text-muted-foreground h-3.5 w-3.5"
+                  aria-hidden
+                />
+              )}
+              {protectedStorage ? "Granted" : "Not granted"}
+            </span>
+          }
+        />
+        <ReadoutRow
+          label="Space used"
+          value={
+            estimate
+              ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}`
+              : "Not reported"
+          }
+        />
+        <ReadoutRow label="Backup" value={backupLabel} />
+      </dl>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-caption max-w-[52ch]">{statusText}</p>
+        {status === "denied" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleProtect()}
+          >
+            Protect this device
+          </Button>
+        )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="border-border space-y-2 rounded-xl border p-4">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-            {protectedStorage ? (
-              <ShieldCheck className="text-accent h-4 w-4" />
-            ) : (
-              <ShieldQuestion className="h-4 w-4" />
-            )}
-            Storage protection
-          </div>
-          <p className="text-body-small text-foreground" role="status">
-            {statusText}
-          </p>
-          {status === "denied" && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleProtect()}
-            >
-              Protect this device
-            </Button>
-          )}
-        </div>
-
-        <div className="border-border space-y-2 rounded-xl border p-4">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
-            <HardDrive className="h-4 w-4" />
-            Space used
-          </div>
-          <p className="text-body-small text-foreground">
-            {estimate
-              ? `${formatBytes(estimate.usage)} of ${formatBytes(estimate.quota)} available`
-              : "Not reported by this browser."}
-          </p>
-          <p className="text-muted-foreground text-xs">{backupLabel}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="border-border/60 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <p className="text-foreground font-serif text-sm">
+          <p className="text-body-small text-foreground font-medium">
             Rebuild local cache
           </p>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-caption max-w-[60ch]">
             Re-download your encrypted journal if this device looks out of date.
             Unsynced changes are uploaded first; your password and settings
             stay.
@@ -239,18 +244,12 @@ export function LocalDataCard() {
         <Button
           type="button"
           variant="outline"
-          className="shrink-0"
+          className="shrink-0 gap-2"
           onClick={() => setConfirmOpen(true)}
           disabled={busy || !masterKey}
         >
-          {busy ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Rebuilding…
-            </>
-          ) : (
-            "Rebuild cache"
-          )}
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {busy ? "Rebuilding…" : "Rebuild cache"}
         </Button>
       </div>
 

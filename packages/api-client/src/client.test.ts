@@ -192,7 +192,6 @@ describe("createApiClient", () => {
         verificationCiphertext: "iv:tag:cipher",
         kdfIterations: 600_000,
       },
-      lock: { isLockEnabled: true, autoLockTimeout: 300, hasPasscode: true },
     };
     const fetchImpl = makeFetch(() => jsonResponse(bootstrap));
     const client = createApiClient({
@@ -204,29 +203,6 @@ describe("createApiClient", () => {
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
       "https://app.test/api/mobile/bootstrap",
     );
-  });
-
-  it("exchanges an unlock proof for a token", async () => {
-    const fetchImpl = makeFetch(() =>
-      jsonResponse({
-        token: "unlock-token",
-        expiresAt: "2026-11-26T10:00:00.000Z",
-      }),
-    );
-    const client = createApiClient({
-      baseUrl: "https://app.test",
-      fetch: fetchImpl,
-    });
-
-    const proof = "a".repeat(64);
-    await expect(client.unlock(proof)).resolves.toMatchObject({
-      token: "unlock-token",
-    });
-
-    const [url, init] = fetchImpl.mock.calls[0] ?? [];
-    expect(url).toBe("https://app.test/api/unlock");
-    expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toEqual({ proof });
   });
 
   it("covers notebook mutations", async () => {
@@ -349,17 +325,8 @@ describe("createApiClient", () => {
     });
   });
 
-  it("reads lock, encryption, notification and billing state", async () => {
+  it("reads encryption, notification and billing state", async () => {
     const fetchImpl = makeFetch((url) => {
-      if (url.endsWith("/api/settings/lock")) {
-        return jsonResponse({
-          isLockEnabled: true,
-          hasPasscode: true,
-          autoLockTimeout: 300,
-          lockOnTabHide: false,
-          isUnlocked: false,
-        });
-      }
       if (url.endsWith("/api/settings/encryption")) {
         return jsonResponse({
           isClientEncrypted: true,
@@ -394,10 +361,6 @@ describe("createApiClient", () => {
       fetch: fetchImpl,
     });
 
-    await expect(client.getLockSettings()).resolves.toMatchObject({
-      isLockEnabled: true,
-      hasPasscode: true,
-    });
     await expect(client.getEncryptionSettings()).resolves.toMatchObject({
       kdfIterations: 600_000,
     });

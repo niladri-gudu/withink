@@ -25,7 +25,8 @@ export default async function FeedbackPage() {
   const cookieToday = cookieStore.get("withink-local-date")?.value;
 
   return (
-    <div className="animate-in fade-in w-full space-y-8 duration-300">
+    <div className="w-full space-y-8">
+      {" "}
       <PageHeader
         runningHead="Feedback"
         note="a note for the hands that built it"
@@ -34,7 +35,6 @@ export default async function FeedbackPage() {
         description="Report an issue, suggest an idea, or simply tell us how it feels."
         today={isDateString(cookieToday) ? cookieToday : undefined}
       />
-
       <FeedbackForm />
     </div>
   );

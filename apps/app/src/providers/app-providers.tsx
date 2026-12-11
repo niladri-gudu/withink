@@ -6,6 +6,8 @@ import { Toaster } from "sonner";
 
 import { requestPersistentStorage } from "@/lib/persistent-storage";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { MotionPreference } from "@/features/settings/appearance/motion-preference";
+import { ThemeColorSync } from "@/features/settings/appearance/theme-color-sync";
 
 import { EncryptionProvider } from "./encryption-provider";
 import QueryClientProvider from "./query-client-provider";
@@ -29,7 +31,8 @@ export function AppProviders({ children }: AppProvidersProps) {
     <QueryClientProvider>
       <EncryptionProvider>
         <ThemeProvider>
-          {children}
+          <ThemeColorSync />
+          <MotionPreference>{children}</MotionPreference>
           <Toaster
             position={isMobileNav ? "bottom-center" : "top-right"}
             offset={

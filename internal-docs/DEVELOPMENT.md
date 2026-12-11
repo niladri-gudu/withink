@@ -106,6 +106,14 @@ Each feature owns its own `components/ actions/ hooks/ validation/ repositories/
 
 You will also need credentials for: MongoDB Atlas, Upstash Redis *(optional)*, Cloudflare R2, Resend, Google OAuth *(optional)*, and Dodo Payments *(optional)*.
 
+> **Cloudflare WARP / VPN on Windows.** WARP installs a local DNS proxy
+> (`127.0.2.2`). While its engine is starting or reconnecting it refuses
+> queries with `ECONNREFUSED`, which breaks the `mongodb+srv://` SRV lookup and
+> leaves the dev server failing until restart. Set
+> `MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8` in `.env.local` to point Node's c-ares
+> at public resolvers (see `apps/app/src/lib/db/dns.ts`). Not needed in CI or
+> production.
+
 ---
 
 ## Getting Started
@@ -148,6 +156,7 @@ for dev/staging or `.env.production.example` for production).
 | --- | --- | --- |
 | `IS_PROD` | ✅ | `"false"` locally/dev → `withink_dev` DB + local cookies. `"true"` only in the production deployment. |
 | `MONGODB_URI` | ✅ | MongoDB cluster URI. DB name is derived from `IS_PROD`. |
+| `MONGODB_DNS_SERVERS` | ➖ | Local dev only. Comma-separated resolvers for c-ares (`dns.resolve*`), e.g. `1.1.1.1,8.8.8.8`. Works around `querySrv ECONNREFUSED` from WARP/VPN DNS proxies. Leave unset in CI/production. |
 | `BETTER_AUTH_SECRET` | ✅ | Better Auth secret (32+ chars). |
 | `BETTER_AUTH_URL` | ✅ | Public base URL of the deployment (e.g. `http://localhost:3000`, `https://dev.withink.me`, `https://app.withink.me`). Used for auth callbacks and email links. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | ➖ | Google OAuth. Redirect: `<BETTER_AUTH_URL>/api/auth/callback/google`. |
@@ -163,6 +172,10 @@ for dev/staging or `.env.production.example` for production).
 | `NEXT_PUBLIC_SENTRY_DSN` | ➖ | Sentry browser DSN (public). When unset, monitoring no-ops and the first-party `/api/monitoring/errors` beacon remains the fallback. |
 | `SENTRY_DSN` | ➖ | Optional private DSN override for server/edge runtimes. |
 | `SENTRY_ORG` / `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN` | ➖ | Build-time source-map upload (Vercel build env only). Never expose the auth token to the client. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | ➖ | Web Push reminders. Generate a pair with `npx web-push generate-vapid-keys`. |
+| `CRON_ENABLED` / `CRON_SECRET` | ➖ | Scheduled reminders are disabled by default (`false`); `/api/cron/notifications` returns 503 until both are set. |
+| `DELETION_LOG_BUCKET` / `DELETION_LOG_ACCOUNT_ID` / `DELETION_LOG_ACCESS_KEY_ID` / `DELETION_LOG_SECRET_ACCESS_KEY` | ➖ | Durable append-only deletion log for disaster recovery. When the bucket is unset the log is disabled and DR reports PARTIAL; the account/key vars fall back to `R2_*`. |
+| `ZK_LOCAL_FIRST` | ➖ | Local-first navigation switch (`unset`/`1` = on, `0` = server-read fallback). |
 
 ✅* = required for full functionality; the app degrades gracefully where marked optional.
 
@@ -208,6 +221,19 @@ Notes:
   (sets V8 heap flags, caps workers). Don't replace it with a bare
   `next build`.
 
+### Security & supply-chain checks
+
+```bash
+pnpm secret:scan        # gitleaks over full git history (needs gitleaks v8.30.1+)
+pnpm secret:scan:tree   # gitleaks over the current working tree
+pnpm audit:deps         # pnpm audit — pre-existing advisories are tracked
+```
+
+Both secret scans run in CI (`.github/workflows/ci.yml` → `secret-scan`) and use
+`.gitleaks.toml`, whose exceptions are narrow and path-scoped. Install gitleaks
+from the official release (e.g. `gitleaks_8.30.1_<os>_<arch>`). Dependency
+auditing is **advisory** in CI until the existing advisories are remediated.
+
 ---
 
 ## Architecture
@@ -238,8 +264,11 @@ Editor (client, Tiptap + IndexedDB offline queue)
 The editor writes through an IndexedDB-backed cache with an outbox queue.
 Writes succeed offline ("Saved locally · Will sync"); on reconnect a single-flight
 sync pulls server changes, prunes safely (compare-and-delete semantics prevent
-data loss), and drains the queue. A service worker provides static asset
-caching — production-only registration, auto-unregistered in dev.
+data loss), and drains the queue. A service worker caches static assets and,
+for zero-knowledge accounts only, the last rendered page shells (keyed by the
+`withink-zk` account id and purged on sign-out). That lets a closed PWA reopen
+offline at its local unlock screen. Server-rendered HTML for legacy accounts is
+never cached. Production-only registration, auto-unregistered in dev.
 
 ---
 
@@ -343,7 +372,7 @@ Deployed on **Vercel** as separate projects from this monorepo:
 ## Engineering Workflow
 
 1. Read `PROJECT_STATE.md` first — it's the living memory of the project (current phase, recent decisions, blockers).
-2. Then consult, in order: `IMPLEMENTATION_PLAN.md` → `ARCHITECTURE.md` → `DESIGN_SYSTEM.md` → `PRD.md`.
+2. Then consult, in order: `ARCHITECTURE.md` → `DESIGN_SYSTEM.md` → `PRD.md`.
 3. Implement following the architecture and design rules above.
 4. Verify: `pnpm typecheck` → `pnpm lint` → focused `vitest` → `pnpm build`.
 5. Update `PROJECT_STATE.md` after meaningful milestones.

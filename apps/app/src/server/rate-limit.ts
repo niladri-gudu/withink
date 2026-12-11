@@ -12,6 +12,13 @@ export type RateLimitResult = {
   remaining: number;
   /** Seconds until the current window resets. */
   resetSeconds: number;
+  /**
+   * True when the limiter could not be consulted (Redis unconfigured or the
+   * check errored). Callers should report an outage as "temporarily
+   * unavailable" — never as a rate limit — so infrastructure failures are not
+   * mistaken for the user having sent too many requests.
+   */
+  degraded: boolean;
 };
 
 type RateLimitOptions = {
@@ -53,6 +60,7 @@ export async function rateLimit(
       limit,
       remaining: failClosed ? 0 : limit,
       resetSeconds: windowSeconds,
+      degraded: true,
     };
   }
 
@@ -78,7 +86,13 @@ export async function rateLimit(
     const resetSeconds = ttl > 0 ? ttl : windowSeconds;
     const remaining = Math.max(0, limit - count);
 
-    return { success: count <= limit, limit, remaining, resetSeconds };
+    return {
+      success: count <= limit,
+      limit,
+      remaining,
+      resetSeconds,
+      degraded: false,
+    };
   } catch (error) {
     logger.warn(
       failClosed
@@ -92,6 +106,7 @@ export async function rateLimit(
       limit,
       remaining: failClosed ? 0 : limit,
       resetSeconds: windowSeconds,
+      degraded: true,
     };
   }
 }

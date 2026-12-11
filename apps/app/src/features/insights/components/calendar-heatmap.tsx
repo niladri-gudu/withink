@@ -5,18 +5,10 @@ import Link from "next/link";
 import { IconButton } from "@withink/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@withink/ui/popover";
 import { cn } from "@withink/utils";
-import {
-  Angry,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  Frown,
-  Meh,
-  Smile,
-  SmilePlus,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 
 import { ROUTES } from "@/constants/routes";
+import { moodLabel } from "@/lib/moods";
 
 interface HeatmapDay {
   date: string;
@@ -31,33 +23,26 @@ interface CalendarHeatmapProps {
   localToday: string;
 }
 
-const MOOD_LABELS: Record<number, string> = {
-  1: "Angry",
-  2: "Sad",
-  3: "Neutral",
-  4: "Happy",
-  5: "Radiant",
-};
+/** Weekday heads, Sunday first (the grid's column order). */
+const WEEKDAY_HEADS = [
+  { text: "S", label: "Sunday" },
+  { text: "M", label: "Monday" },
+  { text: "T", label: "Tuesday" },
+  { text: "W", label: "Wednesday" },
+  { text: "T", label: "Thursday" },
+  { text: "F", label: "Friday" },
+  { text: "S", label: "Saturday" },
+] as const;
 
-const MOOD_ICONS: Record<
-  number,
-  React.ComponentType<{ className?: string }>
-> = {
-  1: Angry,
-  2: Frown,
-  3: Meh,
-  4: Smile,
-  5: SmilePlus,
-};
-
-const WEEKDAY_HEADERS = ["S", "M", "T", "W", "T", "F", "S"];
+/** Word-count thresholds for each plotted intensity step. */
+const INTENSITY_STEPS = [100, 300, 600] as const;
+const INTENSITY_LABELS = ["under 100", "100–300", "300–600", "600+"] as const;
 
 /**
- * Replaces the old GitHub-style 365-day strip (min-w-[760px] horizontal scroll
- * with hover-only tooltips — unreachable on touch) with a month-by-month
- * pager: chevron paging, one month of intensity dots at a time, and every
- * written day tappable into a Popover with its words/mood and an entry link.
- * No min-width, no pinch, no dead tooltips.
+ * The night sky: one month of the year's writing as a field of plotted stars
+ * on a hairline week grid. Every written night is tappable into a detail card
+ * with its words, mood and an entry link — no hover-only tooltips, no
+ * horizontal scroll, no min-width.
  */
 export function CalendarHeatmap({ heatmap, localToday }: CalendarHeatmapProps) {
   const byDate = useMemo(() => {
@@ -94,40 +79,41 @@ export function CalendarHeatmap({ heatmap, localToday }: CalendarHeatmapProps) {
     return cells;
   }, [activeMonth, byDate]);
 
-  if (!activeMonth || heatmap.length === 0) return null;
+  if (!activeMonth || heatmap.length === 0) {
+    return (
+      <p className="text-body-small text-muted-foreground border-border border-t py-6">
+        The sky is empty for now. Write a reflection and its night will appear
+        here.
+      </p>
+    );
+  }
 
-  const monthLabel = new Date(
-    Number(activeMonth.slice(0, 4)),
-    Number(activeMonth.slice(5, 7)) - 1,
-    1,
-  ).toLocaleDateString("en-US", { month: "long", year: "numeric" });
-
+  const monthName = monthNameFor(activeMonth);
   const monthDays = daysInActiveMonth.filter(Boolean) as HeatmapDay[];
-  const monthEntries = monthDays.filter((day) => day.count > 0);
-  const monthWords = monthEntries.reduce((sum, day) => sum + day.wordCount, 0);
+  const writtenDays = monthDays.filter((day) => day.count > 0);
+  const monthWords = writtenDays.reduce((sum, day) => sum + day.wordCount, 0);
+  const readout = `${writtenDays.length} ${
+    writtenDays.length === 1 ? "night written" : "nights written"
+  } / ${monthWords.toLocaleString()} words`;
 
   return (
-    <div className="flex flex-col items-center">
-      {/* Month pager */}
-      <div className="flex w-full items-center justify-between gap-2">
+    <div className="space-y-5">
+      {/* Month pager: the reading leads, the controls sit on its shoulders. */}
+      <div className="flex items-center justify-between gap-3">
         <IconButton
           variant="outline"
           onClick={() => setMonthIndex((idx) => Math.max(0, idx - 1))}
           disabled={safeIndex === 0}
           aria-label={`Previous month (${safeIndex > 0 ? monthNameFor(months[safeIndex - 1]!) : "none"})`}
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </IconButton>
 
-        <div className="text-center">
-          <p className="text-foreground font-serif text-lg font-semibold tracking-tight">
-            {monthLabel}
+        <div className="min-w-0 text-center">
+          <p aria-live="polite" className="text-title text-foreground">
+            {monthName}
           </p>
-          <p className="text-running-head text-muted-foreground/60">
-            {monthEntries.length}{" "}
-            {monthEntries.length === 1 ? "reflection" : "reflections"} ·{" "}
-            {monthWords.toLocaleString()} words
-          </p>
+          <p className="text-readout text-muted-foreground mt-1">{readout}</p>
         </div>
 
         <IconButton
@@ -138,72 +124,102 @@ export function CalendarHeatmap({ heatmap, localToday }: CalendarHeatmapProps) {
           disabled={safeIndex >= months.length - 1}
           aria-label={`Next month (${safeIndex < months.length - 1 ? monthNameFor(months[safeIndex + 1]!) : "none"})`}
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </IconButton>
       </div>
 
-      {/* Weekday header */}
-      <div
-        aria-hidden="true"
-        className="text-muted-foreground/50 mt-4 grid w-full max-w-[21rem] grid-cols-7 gap-1.5 text-center font-serif text-[10px] font-semibold tracking-[0.16em] uppercase"
-      >
-        {WEEKDAY_HEADERS.map((label, idx) => (
-          <span key={`${label}-${idx}`}>{label}</span>
-        ))}
-      </div>
+      <div className="mx-auto w-full max-w-[26rem]">
+        {/* Weekday heads */}
+        <div
+          aria-hidden="true"
+          className="text-readout text-tick grid grid-cols-7 text-center"
+        >
+          {WEEKDAY_HEADS.map((day) => (
+            <span key={day.label}>
+              <span aria-hidden="true">{day.text}</span>
+              <span className="sr-only">{day.label}</span>
+            </span>
+          ))}
+        </div>
+        <div aria-hidden="true" className="border-border mt-1.5 border-t" />
 
-      {/* Day grid — every written day opens its detail on tap */}
-      <div className="mt-1.5 grid w-full max-w-[21rem] grid-cols-7 gap-1.5">
-        {daysInActiveMonth.map((day, idx) => {
-          if (!day) {
-            return <div key={`empty-${idx}`} aria-hidden="true" />;
-          }
+        {/* The sky grid: hairline cells, one plotted star per written night */}
+        <div className="grid grid-cols-7 gap-px pt-px">
+          {daysInActiveMonth.map((day, idx) => {
+            if (!day) {
+              return (
+                <div
+                  key={`empty-${idx}`}
+                  aria-hidden="true"
+                  className="aspect-square"
+                />
+              );
+            }
 
-          const hasEntry = day.count > 0;
-
-          if (!hasEntry) {
-            return (
-              <div
-                key={day.date}
-                title={`${formatShort(day.date)} · No reflection`}
-                className="bg-muted/15 dark:bg-muted/10 aspect-square rounded-md border border-transparent"
-              />
-            );
-          }
-
-          return (
-            <Popover key={day.date}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`${formatFull(day.date)}: ${day.wordCount} words${day.mood ? `, mood ${MOOD_LABELS[day.mood]}` : ""}. View details.`}
-                  className={cn(
-                    "focus-visible:ring-ring aspect-square cursor-pointer rounded-md border text-[10px] font-semibold transition-all duration-200 hover:scale-105 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
-                    getIntensityClass(day),
-                  )}
+            if (day.count === 0) {
+              return (
+                <div
+                  key={day.date}
+                  aria-hidden="true"
+                  className="aspect-square bg-[linear-gradient(to_right,var(--grid)_1px,transparent_1px),linear-gradient(to_bottom,var(--grid)_1px,transparent_1px)] bg-[size:50%_50%]"
                 >
-                  <span className="tabular-nums">
+                  <span className="text-tick block p-1 text-[0.5625rem] leading-none tabular-nums opacity-60 sm:p-1.5">
                     {Number(day.date.slice(8, 10))}
                   </span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent side="top" className="w-60">
-                <DayDetail day={day} localToday={localToday} />
-              </PopoverContent>
-            </Popover>
-          );
-        })}
+                </div>
+              );
+            }
+
+            return (
+              <Popover key={day.date}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`${formatFull(day.date)}: ${day.wordCount.toLocaleString()} words${
+                      day.mood ? `, mood ${moodLabel(day.mood)}` : ""
+                    }. View details.`}
+                    className="group focus-visible:ring-ring focus-visible:ring-offset-background relative aspect-square cursor-pointer focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-1.5 grid place-items-center rounded-full transition-transform duration-200 group-hover:scale-90"
+                      style={starStyle(day)}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="text-foreground absolute top-0 right-0 p-1 text-[0.5625rem] leading-none font-semibold tabular-nums sm:p-1.5"
+                    >
+                      {Number(day.date.slice(8, 10))}
+                    </span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" className="w-60">
+                  <DayDetail day={day} localToday={localToday} />
+                </PopoverContent>
+              </Popover>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Legend */}
-      <div className="text-muted-foreground/60 mt-4 flex items-center gap-2 font-serif text-[10px] uppercase">
-        <span>Less</span>
-        <div className="bg-muted/15 h-[10px] w-[10px] rounded-[2px] border border-transparent" />
-        <div className="border-accent/15 bg-accent/25 dark:bg-accent/20 h-[10px] w-[10px] rounded-[2px] border" />
-        <div className="border-accent/25 bg-accent/45 dark:bg-accent/35 h-[10px] w-[10px] rounded-[2px] border" />
-        <div className="border-accent/40 bg-accent/70 dark:bg-accent/55 h-[10px] w-[10px] rounded-[2px] border" />
-        <div className="border-accent bg-accent h-[10px] w-[10px] rounded-[2px] border" />
-        <span>More</span>
+      {/* Legend: measured steps, in words per night */}
+      <div className="text-readout text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
+        <span aria-hidden="true">Words per night</span>
+        <span className="sr-only">
+          Intensity is measured in words written per night.
+        </span>
+        <span className="flex items-center gap-1.5">
+          {INTENSITY_STEPS.map((threshold) => (
+            <span
+              key={threshold}
+              aria-hidden="true"
+              className="size-2.5 rounded-full"
+              style={starStyle({ wordCount: threshold + 1, count: 1 })}
+            />
+          ))}
+          <span className="sr-only">{INTENSITY_LABELS.join(", then ")}</span>
+        </span>
+        <span aria-hidden="true">Fewer → more</span>
       </div>
     </div>
   );
@@ -216,54 +232,82 @@ function DayDetail({
   day: HeatmapDay;
   localToday: string;
 }) {
-  const MoodIcon = day.mood ? MOOD_ICONS[day.mood] : null;
-
   return (
-    <div className="space-y-2">
-      <p className="text-foreground font-serif text-sm font-semibold">
-        {formatFull(day.date)}
-      </p>
-      <p className="text-body-small text-muted-foreground flex items-center gap-2">
-        <span>{day.wordCount.toLocaleString()} words</span>
-        {MoodIcon && day.mood && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
-              <MoodIcon className="text-accent h-3.5 w-3.5" />
-              {MOOD_LABELS[day.mood]}
-            </span>
-          </>
-        )}
-      </p>
+    <div className="space-y-3">
+      <div>
+        <p className="text-readout text-muted-foreground">
+          {formatShort(day.date)}
+        </p>
+        <p className="text-title text-foreground mt-1">
+          {formatFull(day.date)}
+        </p>
+      </div>
+      <dl className="border-border space-y-1.5 border-t pt-2.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-caption">Words</dt>
+          <dd className="text-foreground font-mono text-sm tabular-nums">
+            {day.wordCount.toLocaleString()}
+          </dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-caption">Mood</dt>
+          <dd
+            className={cn(
+              "text-sm",
+              day.mood ? moodText(day.mood) : "text-muted-foreground",
+            )}
+          >
+            {moodLabel(day.mood) ?? "Not logged"}
+          </dd>
+        </div>
+      </dl>
       <Link
         href={
           `${ROUTES.APP.ENTRY(day.date)}?today=${localToday}` as unknown as ComponentPropsWithoutRef<
             typeof Link
           >["href"]
         }
-        className="text-primary hover:text-accent inline-flex items-center gap-1 font-serif text-xs font-semibold underline underline-offset-4"
+        className="text-foreground text-body-small hover:text-accent-text inline-flex items-center gap-1.5 font-medium underline underline-offset-4"
       >
         Open this reflection
-        <ExternalLink className="h-3 w-3" />
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     </div>
   );
 }
 
-function getIntensityClass(dayData: HeatmapDay): string {
-  const wc = dayData.wordCount;
-  // Ink-on-gold (accent-foreground) stays ≥4.5:1 on every step, so the
-  // day numerals never trade legibility for intensity.
-  if (wc < 100) {
-    return "bg-accent/45 border-accent/25 text-foreground dark:bg-accent/35 dark:border-accent/15 hover:bg-accent/60";
+/**
+ * Each night's star: an accent disc whose size, fill and halo scale with the
+ * words written. Non-text contrast held by the hairline inset ring at the
+ * faintest step.
+ */
+function starStyle(day: Pick<HeatmapDay, "wordCount" | "count">) {
+  if (day.count === 0 || day.wordCount <= 0) {
+    return undefined;
   }
-  if (wc < 300) {
-    return "bg-accent/65 border-accent/30 text-foreground dark:bg-accent/55 dark:border-accent/20 hover:bg-accent/80";
-  }
-  if (wc < 600) {
-    return "bg-accent/85 border-accent/40 text-accent-foreground dark:bg-accent/75 dark:border-accent/25";
-  }
-  return "bg-accent border-accent text-accent-foreground";
+  const wc = day.wordCount;
+  const step =
+    wc < INTENSITY_STEPS[0]
+      ? 0
+      : wc < INTENSITY_STEPS[1]
+        ? 1
+        : wc < INTENSITY_STEPS[2]
+          ? 2
+          : 3;
+  const scale = 0.5 + step * 0.16;
+  const glow =
+    step >= 2 ? `, 0 0 0 ${step === 3 ? 3 : 2}px var(--accent-soft)` : "";
+  const ring = step === 0 ? ", inset 0 0 0 1px var(--accent)" : "";
+  return {
+    transform: `scale(${scale})`,
+    backgroundColor: "var(--accent)",
+    opacity: 0.55 + step * 0.15,
+    boxShadow: `0 0 0 1px var(--accent-soft)${glow}${ring}`,
+  } as const;
+}
+
+function moodText(mood: number): string {
+  return `text-mood-${mood}`;
 }
 
 function monthNameFor(monthKey: string): string {
@@ -271,7 +315,7 @@ function monthNameFor(monthKey: string): string {
     Number(monthKey.slice(0, 4)),
     Number(monthKey.slice(5, 7)) - 1,
     1,
-  ).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  ).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
 function formatShort(dateStr: string): string {

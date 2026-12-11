@@ -13,12 +13,13 @@ import { isEncryptedOrEmpty } from "@withink/core/ciphertext";
 import { z } from "zod";
 
 import { clampViewerToday } from "@/lib/viewer-today";
-import { BusinessRuleError, handleError } from "@/server/errors";
+import { handleError } from "@/server/errors";
 import { EntitlementsService } from "@/features/billing/services/entitlements-service";
 import { EncryptionSettingsRepository } from "@/features/encryption/repositories/encryption-settings-repository";
 import { NotebookRepository } from "@/features/notebooks/repositories/notebook-repository";
 import { NotebooksService } from "@/features/notebooks/services/notebook-service";
 
+import { EntryConflictError } from "../repositories/entry-conflict";
 import { EntryRepository } from "../repositories/entry-repository";
 import { JournalService } from "./journal-service";
 
@@ -51,6 +52,10 @@ export class EntrySyncService {
         item.updatedAt instanceof Date
           ? item.updatedAt.toISOString()
           : new Date(item.updatedAt).toISOString(),
+      rev: typeof item.rev === "number" ? item.rev : 0,
+      // A tombstone is surfaced as a deletion marker so every device can
+      // purge its local copy without fetching deleted content.
+      deleted: !!item.deletedAt,
     }));
   }
 
@@ -73,6 +78,8 @@ export class EntrySyncService {
       notebookId: entry.notebookId,
       createdAt: new Date(entry.createdAt).toISOString(),
       updatedAt: new Date(entry.updatedAt).toISOString(),
+      // Clients persist this and echo it as `baseRev` on their next push.
+      rev: typeof entry.rev === "number" ? entry.rev : 0,
     }));
   }
 
@@ -110,26 +117,32 @@ export class EntrySyncService {
           }
         }
 
-        // Stale-write guard (opt-in): the client tells us which server version
-        // it edited. If the entry moved on since then — edited or deleted on
-        // another device — reject so the client can pull and merge instead of
-        // silently overwriting.
-        if (input.baseUpdatedAt) {
+        // Concurrency token. `baseRev` is authoritative; `baseUpdatedAt` is a
+        // legacy fallback for native clients that predate revisions. Either
+        // way, the write is rejected if the entry changed or was deleted on
+        // another device, so the client can pull and resolve explicitly.
+        let effectiveBaseRev = input.baseRev;
+        if (effectiveBaseRev === undefined && input.baseUpdatedAt) {
           const current = await EntryRepository.getEntry(
             userId,
             validated.date,
           );
           if (!current) {
-            throw new BusinessRuleError(
+            throw new EntryConflictError(
+              "deleted",
+              null,
               "This entry was deleted on another device. Pull the latest and try again.",
             );
           }
           const currentUpdatedAt = new Date(current.updatedAt).getTime();
           if (currentUpdatedAt !== new Date(input.baseUpdatedAt).getTime()) {
-            throw new BusinessRuleError(
+            throw new EntryConflictError(
+              "conflict",
+              typeof current.rev === "number" ? current.rev : 0,
               "This entry changed on another device. Pull the latest and try again.",
             );
           }
+          effectiveBaseRev = typeof current.rev === "number" ? current.rev : 0;
         }
 
         const filingTarget = validated.notebookId
@@ -151,6 +164,8 @@ export class EntrySyncService {
           {
             backfillDays: entitlements.backfillDays,
             notebookId: filingTarget,
+            baseRev: effectiveBaseRev,
+            restore: input.restore === true,
           },
         );
 
@@ -158,14 +173,25 @@ export class EntrySyncService {
           date: entry.date,
           updatedAt: new Date(entry.updatedAt).toISOString(),
           notebookId: entry.notebookId,
+          rev: entry.rev,
         });
       } catch (error) {
+        if (error instanceof EntryConflictError) {
+          rejected.push({
+            date: input.date,
+            reason: error.safeMessage,
+            code: error.code,
+            serverRev: error.serverRev ?? undefined,
+          });
+          continue;
+        }
         rejected.push({
           date: input.date,
           reason:
             error instanceof z.ZodError
               ? "Invalid entry payload."
               : handleError(error).safeMessage,
+          code: "invalid",
         });
       }
     }

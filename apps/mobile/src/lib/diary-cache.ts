@@ -6,8 +6,8 @@ import { createDiaryCache } from "./diary-cache-core";
 import { mobileLocalStore } from "./local-store";
 
 /**
- * App-wired diary cache: SQLite on device, HTTP sync with the bearer session
- * and unlock token, AES-GCM/HKDF from the shared native crypto adapter.
+ * App-wired diary cache: SQLite on device, HTTP sync with the bearer session,
+ * AES-GCM/HKDF from the shared native crypto adapter.
  */
 export const diaryCache = createDiaryCache({
   store: mobileLocalStore,
@@ -22,6 +22,7 @@ export type {
   LocalDocument,
   PullResult,
   SaveEntryLocallyInput,
+  SyncConflictReport,
   SyncResult,
 } from "./diary-cache-core";
 export { METADATA_VERSION } from "./diary-cache-core";

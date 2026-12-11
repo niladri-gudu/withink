@@ -2,9 +2,9 @@
  * The canonical appearance catalog and native token source.
  *
  * `theme.css` remains the web's ground truth for CSS. This module carries the
- * same values and ids so the Expo client can render the identical palettes,
+ * same values and ids so the Expo client can render the identical skies,
  * accents and typography without a CSS engine. The web catalog re-exports
- * these ids/plans, so a new palette is added once.
+ * these ids/plans, so a new sky is added once.
  *
  * RN does not understand `oklch()`, so `resolveAppearanceTheme` converts the
  * shared OKLCH triples to sRGB at hand-off time.
@@ -17,9 +17,22 @@ export type ResolvedPlan = "free" | "plus" | "pro";
 /** Minimum plan that may SELECT the item (existing selections grandfather). */
 export type AppearanceTier = ResolvedPlan;
 
-export type PaletteId = "desk" | "vellum" | "indigo-nook" | "rosewood";
-export type FontId = "alegreya" | "literata" | "editorial" | "codex" | "quill";
-export type AccentId = "gold" | "oxblood" | "indigo-ink" | "moss";
+export type PaletteId = "midnight" | "aurora" | "ember" | "lunar" | "dusk";
+export type FontId =
+  | "literata"
+  | "spectral"
+  | "source-serif"
+  | "schibsted"
+  | "spline";
+export type UiFontId = "schibsted" | "literata" | "spline";
+export type AccentId =
+  | "gold"
+  | "azure"
+  | "sage"
+  | "ember"
+  | "rose"
+  | "violet"
+  | "custom";
 
 const PLAN_RANK: Record<ResolvedPlan, number> = { free: 0, plus: 1, pro: 2 };
 
@@ -52,6 +65,14 @@ export interface FontOption {
   minPlan: AppearanceTier;
 }
 
+/** An interface face: a narrower id set than the journal faces. */
+export interface UiFontOption {
+  id: UiFontId;
+  name: string;
+  desc: string;
+  minPlan: AppearanceTier;
+}
+
 export interface AccentOption {
   id: AccentId;
   name: string;
@@ -63,84 +84,117 @@ export interface AccentOption {
 
 export const PALETTES: readonly PaletteOption[] = [
   {
-    id: "desk",
-    name: "Standard",
-    desc: "The classic desk — manila day, umber night",
+    id: "midnight",
+    name: "Midnight",
+    desc: "Indigo night, porcelain day — the house sky",
     minPlan: "free",
-    swatchLight: "#EADFC7",
-    swatchDark: "#33291C",
-    accentLight: "#865901",
-    accentDark: "#D3A056",
-    metaLight: "#EEE5D6",
-    metaDark: "#1E170F",
+    swatchLight: "#F6F8FA",
+    swatchDark: "#0E1120",
+    accentLight: "#9A6B12",
+    accentDark: "#F0C66E",
+    metaLight: "#F6F8FA",
+    metaDark: "#0E1120",
   },
   {
-    id: "vellum",
-    name: "Vellum",
-    desc: "Sage ink on a green-tinted ledger",
+    id: "aurora",
+    name: "Aurora",
+    desc: "Deep teal night under a green glow",
     minPlan: "plus",
-    swatchLight: "#EBEEE4",
-    swatchDark: "#101911",
-    accentLight: "#255D38",
-    accentDark: "#8BC18C",
-    metaLight: "#EBEEE4",
-    metaDark: "#101911",
+    swatchLight: "#F2F7F4",
+    swatchDark: "#0B1A1B",
+    accentLight: "#2F6B55",
+    accentDark: "#86E8BE",
+    metaLight: "#F2F7F4",
+    metaDark: "#0B1A1B",
   },
   {
-    id: "indigo-nook",
-    name: "Indigo Nook",
-    desc: "Iron-indigo ink on cool ivory",
+    id: "ember",
+    name: "Ember",
+    desc: "Warm charcoal lit by lamplight",
     minPlan: "plus",
-    swatchLight: "#E7EBF3",
-    swatchDark: "#101622",
-    accentLight: "#304989",
-    accentDark: "#9CAEEE",
-    metaLight: "#E7EBF3",
-    metaDark: "#101622",
+    swatchLight: "#F8F5F0",
+    swatchDark: "#1A1410",
+    accentLight: "#8A4A1F",
+    accentDark: "#F5B65C",
+    metaLight: "#F8F5F0",
+    metaDark: "#1A1410",
   },
   {
-    id: "rosewood",
-    name: "Rosewood",
-    desc: "Mulberry ink on rose cream",
+    id: "lunar",
+    name: "Lunar",
+    desc: "Graphite and pale blue, no colour noise",
     minPlan: "plus",
-    swatchLight: "#F5E8E5",
-    swatchDark: "#1E1311",
-    accentLight: "#7E3633",
-    accentDark: "#E69688",
-    metaLight: "#F5E8E5",
-    metaDark: "#1E1311",
+    swatchLight: "#F5F6F8",
+    swatchDark: "#16181C",
+    accentLight: "#3F5F8A",
+    accentDark: "#B8CFEA",
+    metaLight: "#F5F6F8",
+    metaDark: "#16181C",
+  },
+  {
+    id: "dusk",
+    name: "Dusk",
+    desc: "Plum and rose, for the last hour",
+    minPlan: "pro",
+    swatchLight: "#F8F3F5",
+    swatchDark: "#1B1219",
+    accentLight: "#93405C",
+    accentDark: "#F0A8C8",
+    metaLight: "#F8F3F5",
+    metaDark: "#1B1219",
   },
 ] as const;
 
 export const FONTS: readonly FontOption[] = [
   {
-    id: "alegreya",
-    name: "Classic",
-    desc: "The house serif — bookish and warm",
+    id: "literata",
+    name: "Literata",
+    desc: "The house reading serif — warm, sturdy, made for screens",
+    minPlan: "free",
+  },
+  {
+    id: "spectral",
+    name: "Spectral",
+    desc: "A literary serif with a little more bite",
+    minPlan: "pro",
+  },
+  {
+    id: "source-serif",
+    name: "Source Serif",
+    desc: "Clean, even, quietly contemporary",
+    minPlan: "pro",
+  },
+  {
+    id: "schibsted",
+    name: "Schibsted",
+    desc: "The interface grotesque, used for writing",
+    minPlan: "pro",
+  },
+  {
+    id: "spline",
+    name: "Spline",
+    desc: "A monospaced hand for the meticulous",
+    minPlan: "pro",
+  },
+] as const;
+
+export const UI_FONTS: readonly UiFontOption[] = [
+  {
+    id: "schibsted",
+    name: "Schibsted",
+    desc: "The house interface voice",
     minPlan: "free",
   },
   {
     id: "literata",
     name: "Literata",
-    desc: "A reading serif cut for long nights",
+    desc: "A serif interface for readers",
     minPlan: "pro",
   },
   {
-    id: "editorial",
-    name: "Editorial",
-    desc: "Clean Geist sans — crisp and modern",
-    minPlan: "pro",
-  },
-  {
-    id: "codex",
-    name: "Codex",
-    desc: "JetBrains Mono — for the meticulous writer",
-    minPlan: "pro",
-  },
-  {
-    id: "quill",
-    name: "Quill",
-    desc: "Fine Cormorant with a feathered hand",
+    id: "spline",
+    name: "Spline",
+    desc: "A measured, monospaced interface",
     minPlan: "pro",
   },
 ] as const;
@@ -148,35 +202,59 @@ export const FONTS: readonly FontOption[] = [
 export const ACCENTS: readonly AccentOption[] = [
   {
     id: "gold",
-    name: "Antique Gold",
-    desc: "The house accent — old-paper gold",
+    name: "Star Gold",
+    desc: "The house accent — lamplight on indigo",
     minPlan: "free",
-    swatchLight: "#865901",
-    swatchDark: "#D3A056",
+    swatchLight: "#9A6B12",
+    swatchDark: "#F0C66E",
   },
   {
-    id: "oxblood",
-    name: "Oxblood",
-    desc: "Dried-ink red",
+    id: "azure",
+    name: "Azure",
+    desc: "Cold sky, clear signal",
     minPlan: "pro",
-    swatchLight: "#7E3633",
-    swatchDark: "#E69688",
+    swatchLight: "#35608C",
+    swatchDark: "#A8C8F0",
   },
   {
-    id: "indigo-ink",
-    name: "Indigo Ink",
-    desc: "Iron-blue fountain pen",
+    id: "sage",
+    name: "Sage",
+    desc: "Aurora green at low tide",
     minPlan: "pro",
-    swatchLight: "#304989",
-    swatchDark: "#9CAEEE",
+    swatchLight: "#2F6B55",
+    swatchDark: "#9AD9B6",
   },
   {
-    id: "moss",
-    name: "Moss",
-    desc: "Pressed botanical green",
+    id: "ember",
+    name: "Ember",
+    desc: "A warm signal in the dark",
     minPlan: "pro",
-    swatchLight: "#255D38",
-    swatchDark: "#8BC18C",
+    swatchLight: "#A34426",
+    swatchDark: "#F09A72",
+  },
+  {
+    id: "rose",
+    name: "Rose",
+    desc: "Dusk light on the page",
+    minPlan: "pro",
+    swatchLight: "#93405C",
+    swatchDark: "#F0A8C8",
+  },
+  {
+    id: "violet",
+    name: "Violet",
+    desc: "Deep sky, late hour",
+    minPlan: "pro",
+    swatchLight: "#5C4A9A",
+    swatchDark: "#C4B8F0",
+  },
+  {
+    id: "custom",
+    name: "Custom hue",
+    desc: "Pick your own accent hue",
+    minPlan: "pro",
+    swatchLight: "#8A7A5A",
+    swatchDark: "#D8C8A8",
   },
 ] as const;
 
@@ -184,8 +262,15 @@ export const ACCENTS: readonly AccentOption[] = [
 export const APPEARANCE_KEYS = {
   palette: "withink-palette",
   font: "withink-font",
+  uiFont: "withink-ui-font",
   accent: "withink-accent",
-  scale: "withink-paper-scale",
+  accentHue: "withink-accent-hue",
+  scale: "withink-ui-scale",
+  journalSize: "withink-journal-size",
+  leading: "withink-journal-leading",
+  width: "withink-reading-width",
+  density: "withink-density",
+  reduceMotion: "withink-reduce-motion",
 } as const;
 
 export function isPaletteId(value: string): value is PaletteId {
@@ -194,6 +279,10 @@ export function isPaletteId(value: string): value is PaletteId {
 
 export function isFontId(value: string): value is FontId {
   return FONTS.some((font) => font.id === value);
+}
+
+export function isUiFontId(value: string): value is UiFontId {
+  return UI_FONTS.some((font) => font.id === value);
 }
 
 export function isAccentId(value: string): value is AccentId {
@@ -208,6 +297,10 @@ export function getFont(id: string): FontOption | undefined {
   return FONTS.find((font) => font.id === id);
 }
 
+export function getUiFont(id: string): UiFontOption | undefined {
+  return UI_FONTS.find((font) => font.id === id);
+}
+
 export function getAccent(id: string): AccentOption | undefined {
   return ACCENTS.find((accent) => accent.id === id);
 }
@@ -219,6 +312,11 @@ export function isPaletteUnlocked(id: string, plan: ResolvedPlan): boolean {
 
 export function isFontUnlocked(id: string, plan: ResolvedPlan): boolean {
   const font = getFont(id);
+  return font ? isTierUnlocked(font.minPlan, plan) : false;
+}
+
+export function isUiFontUnlocked(id: string, plan: ResolvedPlan): boolean {
+  const font = getUiFont(id);
   return font ? isTierUnlocked(font.minPlan, plan) : false;
 }
 
@@ -283,7 +381,7 @@ export function oklch(value: string): string {
   return `rgba(${r}, ${g}, ${b}, ${Number(alpha)})`;
 }
 
-/* ─── Token values (mirrors globals.css) ───────────────────────────────── */
+/* ─── Token values (mirrors theme.css) ─────────────────────────────────── */
 
 interface RawTokens {
   background: string;
@@ -303,352 +401,267 @@ interface RawTokens {
   border: string;
   input: string;
   ring: string;
-  mood: readonly [string, string, string, string, string];
-  moodBg: readonly [string, string, string, string, string];
-  moodBorder: readonly [string, string, string, string, string];
 }
 
-const DESK_LIGHT: RawTokens = {
-  background: "oklch(0.98 0.015 76)",
-  foreground: "oklch(0.24 0.03 55)",
-  card: "oklch(0.99 0.005 76)",
-  cardForeground: "oklch(0.24 0.03 55)",
-  primary: "oklch(0.24 0.03 55)",
-  primaryForeground: "oklch(0.98 0.015 76)",
-  secondary: "oklch(0.94 0.015 76)",
-  secondaryForeground: "oklch(0.24 0.03 55)",
-  muted: "oklch(0.94 0.015 76)",
-  mutedForeground: "oklch(0.45 0.02 60)",
-  accent: "oklch(0.78 0.12 75)",
-  accentForeground: "oklch(0.24 0.03 55)",
-  destructive: "oklch(0.6 0.14 25)",
-  destructiveForeground: "oklch(0.98 0.015 76)",
-  border: "oklch(0.9 0.015 76)",
-  input: "oklch(0.9 0.015 76)",
-  ring: "oklch(0.24 0.03 55)",
-  mood: [
-    "oklch(0.38 0.08 55)",
-    "oklch(0.43 0.075 62)",
-    "oklch(0.48 0.07 70)",
-    "oklch(0.54 0.075 75)",
-    "oklch(0.7 0.1 75)",
+const MOOD_LIGHT = {
+  solid: [
+    "oklch(0.5 0.15 27)",
+    "oklch(0.49 0.08 250)",
+    "oklch(0.5 0.02 260)",
+    "oklch(0.47 0.1 155)",
+    "oklch(0.55 0.13 80)",
   ],
-  moodBg: [
-    "oklch(0.38 0.08 55 / 0.1)",
-    "oklch(0.43 0.075 62 / 0.1)",
-    "oklch(0.48 0.07 70 / 0.12)",
-    "oklch(0.54 0.075 75 / 0.12)",
-    "oklch(0.7 0.1 75 / 0.16)",
+  background: [
+    "oklch(0.5 0.15 27 / 0.1)",
+    "oklch(0.49 0.08 250 / 0.1)",
+    "oklch(0.5 0.02 260 / 0.09)",
+    "oklch(0.47 0.1 155 / 0.1)",
+    "oklch(0.55 0.13 80 / 0.12)",
   ],
-  moodBorder: [
-    "oklch(0.38 0.08 55 / 0.2)",
-    "oklch(0.43 0.075 62 / 0.2)",
-    "oklch(0.48 0.07 70 / 0.24)",
-    "oklch(0.54 0.075 75 / 0.24)",
-    "oklch(0.7 0.1 75 / 0.3)",
+  border: [
+    "oklch(0.5 0.15 27 / 0.22)",
+    "oklch(0.49 0.08 250 / 0.22)",
+    "oklch(0.5 0.02 260 / 0.2)",
+    "oklch(0.47 0.1 155 / 0.22)",
+    "oklch(0.55 0.13 80 / 0.26)",
   ],
 };
 
-const DESK_DARK: RawTokens = {
-  background: "oklch(0.18 0.01 70)",
-  foreground: "oklch(0.92 0.01 75)",
-  card: "oklch(0.22 0.01 70)",
-  cardForeground: "oklch(0.92 0.01 75)",
-  primary: "oklch(0.92 0.01 75)",
-  primaryForeground: "oklch(0.18 0.01 70)",
-  secondary: "oklch(0.25 0.01 70)",
-  secondaryForeground: "oklch(0.92 0.01 75)",
-  muted: "oklch(0.25 0.01 70)",
-  mutedForeground: "oklch(0.65 0.01 75)",
-  accent: "oklch(0.7 0.1 75)",
-  accentForeground: "oklch(0.18 0.01 70)",
-  destructive: "oklch(0.55 0.1 25)",
-  destructiveForeground: "oklch(0.92 0.01 75)",
-  border: "oklch(0.28 0.01 70)",
-  input: "oklch(0.28 0.01 70)",
-  ring: "oklch(0.92 0.01 75)",
-  mood: [
-    "oklch(0.72 0.06 60)",
-    "oklch(0.76 0.065 65)",
-    "oklch(0.8 0.07 70)",
-    "oklch(0.84 0.085 73)",
-    "oklch(0.9 0.09 76)",
+const MOOD_DARK = {
+  solid: [
+    "oklch(0.7 0.14 28)",
+    "oklch(0.72 0.09 250)",
+    "oklch(0.7 0.02 260)",
+    "oklch(0.76 0.1 155)",
+    "oklch(0.84 0.13 84)",
   ],
-  moodBg: [
-    "oklch(0.72 0.06 60 / 0.14)",
-    "oklch(0.76 0.065 65 / 0.14)",
-    "oklch(0.8 0.07 70 / 0.15)",
-    "oklch(0.84 0.085 73 / 0.16)",
-    "oklch(0.9 0.09 76 / 0.2)",
+  background: [
+    "oklch(0.7 0.14 28 / 0.14)",
+    "oklch(0.72 0.09 250 / 0.14)",
+    "oklch(0.7 0.02 260 / 0.12)",
+    "oklch(0.76 0.1 155 / 0.14)",
+    "oklch(0.84 0.13 84 / 0.16)",
   ],
-  moodBorder: [
-    "oklch(0.72 0.06 60 / 0.28)",
-    "oklch(0.76 0.065 65 / 0.28)",
-    "oklch(0.8 0.07 70 / 0.3)",
-    "oklch(0.84 0.085 73 / 0.32)",
-    "oklch(0.9 0.09 76 / 0.4)",
+  border: [
+    "oklch(0.7 0.14 28 / 0.28)",
+    "oklch(0.72 0.09 250 / 0.28)",
+    "oklch(0.7 0.02 260 / 0.24)",
+    "oklch(0.76 0.1 155 / 0.28)",
+    "oklch(0.84 0.13 84 / 0.32)",
   ],
 };
 
-const VELLUM_LIGHT: RawTokens = {
-  background: "oklch(0.945 0.014 120)",
-  foreground: "oklch(0.27 0.025 150)",
-  card: "oklch(0.965 0.01 120)",
-  cardForeground: "oklch(0.27 0.025 150)",
-  primary: "oklch(0.27 0.025 150)",
-  primaryForeground: "oklch(0.965 0.01 120)",
-  secondary: "oklch(0.915 0.016 125)",
-  secondaryForeground: "oklch(0.27 0.025 150)",
-  muted: "oklch(0.915 0.016 125)",
-  mutedForeground: "oklch(0.46 0.022 148)",
-  accent: "oklch(0.43 0.085 152)",
-  accentForeground: "oklch(0.965 0.01 120)",
-  destructive: "oklch(0.5 0.15 30)",
-  destructiveForeground: "oklch(0.965 0.01 120)",
-  border: "oklch(0.85 0.015 125)",
-  input: "oklch(0.85 0.015 125)",
-  ring: "oklch(0.43 0.085 152)",
-  mood: [
-    "oklch(0.36 0.05 148)",
-    "oklch(0.41 0.055 150)",
-    "oklch(0.47 0.06 152)",
-    "oklch(0.53 0.065 155)",
-    "oklch(0.7 0.09 158)",
-  ],
-  moodBg: [
-    "oklch(0.36 0.05 148 / 0.12)",
-    "oklch(0.41 0.055 150 / 0.12)",
-    "oklch(0.47 0.06 152 / 0.14)",
-    "oklch(0.53 0.065 155 / 0.14)",
-    "oklch(0.7 0.09 158 / 0.18)",
-  ],
-  moodBorder: [
-    "oklch(0.36 0.05 148 / 0.24)",
-    "oklch(0.41 0.055 150 / 0.24)",
-    "oklch(0.47 0.06 152 / 0.28)",
-    "oklch(0.53 0.065 155 / 0.28)",
-    "oklch(0.7 0.09 158 / 0.32)",
-  ],
+const MIDNIGHT_LIGHT: RawTokens = {
+  background: "oklch(0.972 0.006 250)",
+  foreground: "oklch(0.215 0.031 268)",
+  card: "oklch(0.995 0.002 250)",
+  cardForeground: "oklch(0.215 0.031 268)",
+  primary: "oklch(0.215 0.031 268)",
+  primaryForeground: "oklch(0.985 0.004 250)",
+  secondary: "oklch(0.944 0.006 250)",
+  secondaryForeground: "oklch(0.215 0.031 268)",
+  muted: "oklch(0.944 0.006 250)",
+  mutedForeground: "oklch(0.455 0.022 260)",
+  accent: "oklch(0.46 0.1 78)",
+  accentForeground: "oklch(0.995 0.002 250)",
+  destructive: "oklch(0.52 0.16 27)",
+  destructiveForeground: "oklch(0.995 0.002 250)",
+  border: "oklch(0.895 0.008 255)",
+  input: "oklch(0.885 0.008 255)",
+  ring: "oklch(0.46 0.1 78)",
 };
 
-const VELLUM_DARK: RawTokens = {
-  background: "oklch(0.2 0.02 150)",
-  foreground: "oklch(0.91 0.015 125)",
-  card: "oklch(0.245 0.018 150)",
-  cardForeground: "oklch(0.91 0.015 125)",
-  primary: "oklch(0.91 0.015 125)",
-  primaryForeground: "oklch(0.2 0.02 150)",
-  secondary: "oklch(0.3 0.016 150)",
-  secondaryForeground: "oklch(0.91 0.015 125)",
-  muted: "oklch(0.3 0.016 150)",
-  mutedForeground: "oklch(0.67 0.02 140)",
-  accent: "oklch(0.76 0.095 145)",
-  accentForeground: "oklch(0.2 0.02 150)",
-  destructive: "oklch(0.66 0.13 30)",
-  destructiveForeground: "oklch(0.91 0.015 125)",
-  border: "oklch(0.33 0.016 150)",
-  input: "oklch(0.33 0.016 150)",
-  ring: "oklch(0.76 0.095 145)",
-  mood: [
-    "oklch(0.74 0.04 148)",
-    "oklch(0.78 0.045 150)",
-    "oklch(0.82 0.05 152)",
-    "oklch(0.86 0.055 155)",
-    "oklch(0.9 0.07 158)",
-  ],
-  moodBg: [
-    "oklch(0.74 0.04 148 / 0.16)",
-    "oklch(0.78 0.045 150 / 0.16)",
-    "oklch(0.82 0.05 152 / 0.18)",
-    "oklch(0.86 0.055 155 / 0.18)",
-    "oklch(0.9 0.07 158 / 0.22)",
-  ],
-  moodBorder: [
-    "oklch(0.74 0.04 148 / 0.3)",
-    "oklch(0.78 0.045 150 / 0.3)",
-    "oklch(0.82 0.05 152 / 0.34)",
-    "oklch(0.86 0.055 155 / 0.34)",
-    "oklch(0.9 0.07 158 / 0.42)",
-  ],
+const MIDNIGHT_DARK: RawTokens = {
+  background: "oklch(0.155 0.028 268)",
+  foreground: "oklch(0.945 0.012 88)",
+  card: "oklch(0.198 0.028 268)",
+  cardForeground: "oklch(0.945 0.012 88)",
+  primary: "oklch(0.945 0.012 88)",
+  primaryForeground: "oklch(0.155 0.028 268)",
+  secondary: "oklch(0.238 0.026 268)",
+  secondaryForeground: "oklch(0.945 0.012 88)",
+  muted: "oklch(0.238 0.026 268)",
+  mutedForeground: "oklch(0.7 0.02 258)",
+  accent: "oklch(0.835 0.115 84)",
+  accentForeground: "oklch(0.155 0.028 268)",
+  destructive: "oklch(0.68 0.15 28)",
+  destructiveForeground: "oklch(0.155 0.028 268)",
+  border: "oklch(0.305 0.024 268)",
+  input: "oklch(0.315 0.024 268)",
+  ring: "oklch(0.835 0.115 84)",
 };
 
-const INDIGO_LIGHT: RawTokens = {
-  background: "oklch(0.94 0.012 260)",
-  foreground: "oklch(0.27 0.03 265)",
-  card: "oklch(0.962 0.008 260)",
-  cardForeground: "oklch(0.27 0.03 265)",
-  primary: "oklch(0.27 0.03 265)",
-  primaryForeground: "oklch(0.962 0.008 260)",
-  secondary: "oklch(0.915 0.014 262)",
-  secondaryForeground: "oklch(0.27 0.03 265)",
-  muted: "oklch(0.915 0.014 262)",
-  mutedForeground: "oklch(0.46 0.025 265)",
-  accent: "oklch(0.42 0.11 266)",
-  accentForeground: "oklch(0.962 0.008 260)",
-  destructive: "oklch(0.5 0.15 30)",
-  destructiveForeground: "oklch(0.962 0.008 260)",
-  border: "oklch(0.845 0.014 262)",
-  input: "oklch(0.845 0.014 262)",
-  ring: "oklch(0.42 0.11 266)",
-  mood: [
-    "oklch(0.36 0.06 264)",
-    "oklch(0.41 0.065 266)",
-    "oklch(0.47 0.07 268)",
-    "oklch(0.53 0.075 270)",
-    "oklch(0.7 0.095 272)",
-  ],
-  moodBg: [
-    "oklch(0.36 0.06 264 / 0.12)",
-    "oklch(0.41 0.065 266 / 0.12)",
-    "oklch(0.47 0.07 268 / 0.14)",
-    "oklch(0.53 0.075 270 / 0.14)",
-    "oklch(0.7 0.095 272 / 0.18)",
-  ],
-  moodBorder: [
-    "oklch(0.36 0.06 264 / 0.24)",
-    "oklch(0.41 0.065 266 / 0.24)",
-    "oklch(0.47 0.07 268 / 0.28)",
-    "oklch(0.53 0.075 270 / 0.28)",
-    "oklch(0.7 0.095 272 / 0.32)",
-  ],
+const AURORA_LIGHT: RawTokens = {
+  ...MIDNIGHT_LIGHT,
+  background: "oklch(0.972 0.008 180)",
+  foreground: "oklch(0.21 0.03 190)",
+  card: "oklch(0.995 0.004 180)",
+  cardForeground: "oklch(0.21 0.03 190)",
+  primary: "oklch(0.21 0.03 190)",
+  primaryForeground: "oklch(0.985 0.004 180)",
+  secondary: "oklch(0.944 0.01 180)",
+  secondaryForeground: "oklch(0.21 0.03 190)",
+  muted: "oklch(0.944 0.01 180)",
+  mutedForeground: "oklch(0.455 0.025 185)",
+  accent: "oklch(0.45 0.09 165)",
+  accentForeground: "oklch(0.995 0.004 180)",
+  border: "oklch(0.895 0.012 180)",
+  input: "oklch(0.885 0.012 180)",
+  ring: "oklch(0.45 0.09 165)",
 };
 
-const INDIGO_DARK: RawTokens = {
-  background: "oklch(0.2 0.025 265)",
-  foreground: "oklch(0.91 0.015 265)",
-  card: "oklch(0.245 0.022 265)",
-  cardForeground: "oklch(0.91 0.015 265)",
-  primary: "oklch(0.91 0.015 265)",
-  primaryForeground: "oklch(0.2 0.025 265)",
-  secondary: "oklch(0.3 0.02 265)",
-  secondaryForeground: "oklch(0.91 0.015 265)",
-  muted: "oklch(0.3 0.02 265)",
-  mutedForeground: "oklch(0.68 0.02 268)",
-  accent: "oklch(0.76 0.095 272)",
-  accentForeground: "oklch(0.2 0.025 265)",
-  destructive: "oklch(0.66 0.13 30)",
-  destructiveForeground: "oklch(0.91 0.015 265)",
-  border: "oklch(0.33 0.02 265)",
-  input: "oklch(0.33 0.02 265)",
-  ring: "oklch(0.76 0.095 272)",
-  mood: [
-    "oklch(0.74 0.05 266)",
-    "oklch(0.78 0.055 268)",
-    "oklch(0.82 0.06 270)",
-    "oklch(0.86 0.07 272)",
-    "oklch(0.9 0.085 274)",
-  ],
-  moodBg: [
-    "oklch(0.74 0.05 266 / 0.16)",
-    "oklch(0.78 0.055 268 / 0.16)",
-    "oklch(0.82 0.06 270 / 0.18)",
-    "oklch(0.86 0.07 272 / 0.18)",
-    "oklch(0.9 0.085 274 / 0.22)",
-  ],
-  moodBorder: [
-    "oklch(0.74 0.05 266 / 0.3)",
-    "oklch(0.78 0.055 268 / 0.3)",
-    "oklch(0.82 0.06 270 / 0.34)",
-    "oklch(0.86 0.07 272 / 0.34)",
-    "oklch(0.9 0.085 274 / 0.42)",
-  ],
+const AURORA_DARK: RawTokens = {
+  ...MIDNIGHT_DARK,
+  background: "oklch(0.15 0.03 190)",
+  foreground: "oklch(0.94 0.015 160)",
+  card: "oklch(0.195 0.03 190)",
+  cardForeground: "oklch(0.94 0.015 160)",
+  primary: "oklch(0.94 0.015 160)",
+  primaryForeground: "oklch(0.15 0.03 190)",
+  secondary: "oklch(0.235 0.028 190)",
+  secondaryForeground: "oklch(0.94 0.015 160)",
+  muted: "oklch(0.235 0.028 190)",
+  mutedForeground: "oklch(0.7 0.022 175)",
+  accent: "oklch(0.84 0.12 165)",
+  accentForeground: "oklch(0.15 0.03 190)",
+  border: "oklch(0.3 0.026 190)",
+  input: "oklch(0.31 0.026 190)",
+  ring: "oklch(0.84 0.12 165)",
 };
 
-const ROSEWOOD_LIGHT: RawTokens = {
-  background: "oklch(0.94 0.015 30)",
-  foreground: "oklch(0.26 0.028 25)",
-  card: "oklch(0.962 0.01 30)",
-  cardForeground: "oklch(0.26 0.028 25)",
-  primary: "oklch(0.26 0.028 25)",
-  primaryForeground: "oklch(0.962 0.01 30)",
-  secondary: "oklch(0.91 0.017 32)",
-  secondaryForeground: "oklch(0.26 0.028 25)",
-  muted: "oklch(0.91 0.017 32)",
-  mutedForeground: "oklch(0.45 0.025 25)",
-  accent: "oklch(0.43 0.1 25)",
-  accentForeground: "oklch(0.962 0.01 30)",
-  destructive: "oklch(0.5 0.15 30)",
-  destructiveForeground: "oklch(0.962 0.01 30)",
-  border: "oklch(0.845 0.016 32)",
-  input: "oklch(0.845 0.016 32)",
-  ring: "oklch(0.43 0.1 25)",
-  mood: [
-    "oklch(0.36 0.06 22)",
-    "oklch(0.41 0.065 24)",
-    "oklch(0.47 0.07 26)",
-    "oklch(0.53 0.075 28)",
-    "oklch(0.7 0.095 30)",
-  ],
-  moodBg: [
-    "oklch(0.36 0.06 22 / 0.12)",
-    "oklch(0.41 0.065 24 / 0.12)",
-    "oklch(0.47 0.07 26 / 0.14)",
-    "oklch(0.53 0.075 28 / 0.14)",
-    "oklch(0.7 0.095 30 / 0.18)",
-  ],
-  moodBorder: [
-    "oklch(0.36 0.06 22 / 0.24)",
-    "oklch(0.41 0.065 24 / 0.24)",
-    "oklch(0.47 0.07 26 / 0.28)",
-    "oklch(0.53 0.075 28 / 0.28)",
-    "oklch(0.7 0.095 30 / 0.32)",
-  ],
+const EMBER_LIGHT: RawTokens = {
+  ...MIDNIGHT_LIGHT,
+  background: "oklch(0.974 0.007 72)",
+  foreground: "oklch(0.225 0.028 50)",
+  card: "oklch(0.995 0.003 72)",
+  cardForeground: "oklch(0.225 0.028 50)",
+  primary: "oklch(0.225 0.028 50)",
+  primaryForeground: "oklch(0.985 0.004 72)",
+  secondary: "oklch(0.946 0.009 72)",
+  secondaryForeground: "oklch(0.225 0.028 50)",
+  muted: "oklch(0.946 0.009 72)",
+  mutedForeground: "oklch(0.465 0.022 55)",
+  accent: "oklch(0.47 0.12 55)",
+  accentForeground: "oklch(0.995 0.003 72)",
+  border: "oklch(0.897 0.01 72)",
+  input: "oklch(0.887 0.01 72)",
+  ring: "oklch(0.47 0.12 55)",
 };
 
-const ROSEWOOD_DARK: RawTokens = {
-  background: "oklch(0.2 0.02 25)",
-  foreground: "oklch(0.91 0.015 28)",
-  card: "oklch(0.245 0.018 25)",
-  cardForeground: "oklch(0.91 0.015 28)",
-  primary: "oklch(0.91 0.015 28)",
-  primaryForeground: "oklch(0.2 0.02 25)",
-  secondary: "oklch(0.3 0.016 25)",
-  secondaryForeground: "oklch(0.91 0.015 28)",
-  muted: "oklch(0.3 0.016 25)",
-  mutedForeground: "oklch(0.68 0.018 28)",
-  accent: "oklch(0.75 0.1 30)",
-  accentForeground: "oklch(0.2 0.02 25)",
-  destructive: "oklch(0.66 0.13 30)",
-  destructiveForeground: "oklch(0.91 0.015 28)",
-  border: "oklch(0.33 0.016 25)",
-  input: "oklch(0.33 0.016 25)",
-  ring: "oklch(0.75 0.1 30)",
-  mood: [
-    "oklch(0.74 0.05 24)",
-    "oklch(0.78 0.055 26)",
-    "oklch(0.82 0.06 28)",
-    "oklch(0.86 0.07 30)",
-    "oklch(0.9 0.085 32)",
-  ],
-  moodBg: [
-    "oklch(0.74 0.05 24 / 0.16)",
-    "oklch(0.78 0.055 26 / 0.16)",
-    "oklch(0.82 0.06 28 / 0.18)",
-    "oklch(0.86 0.07 30 / 0.18)",
-    "oklch(0.9 0.085 32 / 0.22)",
-  ],
-  moodBorder: [
-    "oklch(0.74 0.05 24 / 0.3)",
-    "oklch(0.78 0.055 26 / 0.3)",
-    "oklch(0.82 0.06 28 / 0.34)",
-    "oklch(0.86 0.07 30 / 0.34)",
-    "oklch(0.9 0.085 32 / 0.42)",
-  ],
+const EMBER_DARK: RawTokens = {
+  ...MIDNIGHT_DARK,
+  background: "oklch(0.16 0.018 45)",
+  foreground: "oklch(0.945 0.012 85)",
+  card: "oklch(0.205 0.02 45)",
+  cardForeground: "oklch(0.945 0.012 85)",
+  primary: "oklch(0.945 0.012 85)",
+  primaryForeground: "oklch(0.16 0.018 45)",
+  secondary: "oklch(0.242 0.02 45)",
+  secondaryForeground: "oklch(0.945 0.012 85)",
+  muted: "oklch(0.242 0.02 45)",
+  mutedForeground: "oklch(0.7 0.018 70)",
+  accent: "oklch(0.82 0.13 70)",
+  accentForeground: "oklch(0.16 0.018 45)",
+  border: "oklch(0.305 0.018 45)",
+  input: "oklch(0.315 0.018 45)",
+  ring: "oklch(0.82 0.13 70)",
+};
+
+const LUNAR_LIGHT: RawTokens = {
+  ...MIDNIGHT_LIGHT,
+  background: "oklch(0.974 0.004 240)",
+  foreground: "oklch(0.22 0.015 250)",
+  card: "oklch(0.996 0.002 240)",
+  cardForeground: "oklch(0.22 0.015 250)",
+  primary: "oklch(0.22 0.015 250)",
+  primaryForeground: "oklch(0.986 0.003 240)",
+  secondary: "oklch(0.944 0.005 240)",
+  secondaryForeground: "oklch(0.22 0.015 250)",
+  muted: "oklch(0.944 0.005 240)",
+  mutedForeground: "oklch(0.46 0.015 248)",
+  accent: "oklch(0.45 0.08 250)",
+  accentForeground: "oklch(0.996 0.002 240)",
+  border: "oklch(0.895 0.006 245)",
+  input: "oklch(0.885 0.006 245)",
+  ring: "oklch(0.45 0.08 250)",
+};
+
+const LUNAR_DARK: RawTokens = {
+  ...MIDNIGHT_DARK,
+  background: "oklch(0.168 0.01 250)",
+  foreground: "oklch(0.94 0.006 240)",
+  card: "oklch(0.21 0.012 250)",
+  cardForeground: "oklch(0.94 0.006 240)",
+  primary: "oklch(0.94 0.006 240)",
+  primaryForeground: "oklch(0.168 0.01 250)",
+  secondary: "oklch(0.248 0.012 250)",
+  secondaryForeground: "oklch(0.94 0.006 240)",
+  muted: "oklch(0.248 0.012 250)",
+  mutedForeground: "oklch(0.7 0.01 245)",
+  accent: "oklch(0.8 0.08 245)",
+  accentForeground: "oklch(0.168 0.01 250)",
+  border: "oklch(0.31 0.012 250)",
+  input: "oklch(0.32 0.012 250)",
+  ring: "oklch(0.8 0.08 245)",
+};
+
+const DUSK_LIGHT: RawTokens = {
+  ...MIDNIGHT_LIGHT,
+  background: "oklch(0.974 0.007 330)",
+  foreground: "oklch(0.23 0.03 330)",
+  card: "oklch(0.996 0.003 330)",
+  cardForeground: "oklch(0.23 0.03 330)",
+  primary: "oklch(0.23 0.03 330)",
+  primaryForeground: "oklch(0.986 0.003 330)",
+  secondary: "oklch(0.946 0.009 330)",
+  secondaryForeground: "oklch(0.23 0.03 330)",
+  muted: "oklch(0.946 0.009 330)",
+  mutedForeground: "oklch(0.465 0.025 330)",
+  accent: "oklch(0.47 0.11 345)",
+  accentForeground: "oklch(0.996 0.003 330)",
+  border: "oklch(0.897 0.01 330)",
+  input: "oklch(0.887 0.01 330)",
+  ring: "oklch(0.47 0.11 345)",
+};
+
+const DUSK_DARK: RawTokens = {
+  ...MIDNIGHT_DARK,
+  background: "oklch(0.16 0.025 320)",
+  foreground: "oklch(0.945 0.012 330)",
+  card: "oklch(0.205 0.025 320)",
+  cardForeground: "oklch(0.945 0.012 330)",
+  primary: "oklch(0.945 0.012 330)",
+  primaryForeground: "oklch(0.16 0.025 320)",
+  secondary: "oklch(0.242 0.024 320)",
+  secondaryForeground: "oklch(0.945 0.012 330)",
+  muted: "oklch(0.242 0.024 320)",
+  mutedForeground: "oklch(0.7 0.02 325)",
+  accent: "oklch(0.8 0.1 350)",
+  accentForeground: "oklch(0.16 0.025 320)",
+  border: "oklch(0.305 0.024 320)",
+  input: "oklch(0.315 0.024 320)",
+  ring: "oklch(0.8 0.1 350)",
 };
 
 const RAW_PALETTES: Record<PaletteId, Record<ThemeMode, RawTokens>> = {
-  desk: { light: DESK_LIGHT, dark: DESK_DARK },
-  vellum: { light: VELLUM_LIGHT, dark: VELLUM_DARK },
-  "indigo-nook": { light: INDIGO_LIGHT, dark: INDIGO_DARK },
-  rosewood: { light: ROSEWOOD_LIGHT, dark: ROSEWOOD_DARK },
+  midnight: { light: MIDNIGHT_LIGHT, dark: MIDNIGHT_DARK },
+  aurora: { light: AURORA_LIGHT, dark: AURORA_DARK },
+  ember: { light: EMBER_LIGHT, dark: EMBER_DARK },
+  lunar: { light: LUNAR_LIGHT, dark: LUNAR_DARK },
+  dusk: { light: DUSK_LIGHT, dark: DUSK_DARK },
 };
 
 /** Accent overrides mirror `[data-accent]`; only accent + ring change. */
-const RAW_ACCENTS: Record<AccentId, Record<ThemeMode, string>> = {
-  gold: { light: "oklch(0.5 0.105 75)", dark: "oklch(0.74 0.11 75)" },
-  oxblood: { light: "oklch(0.45 0.11 25)", dark: "oklch(0.75 0.1 28)" },
-  "indigo-ink": { light: "oklch(0.44 0.1 265)", dark: "oklch(0.76 0.09 270)" },
-  moss: { light: "oklch(0.44 0.08 152)", dark: "oklch(0.76 0.09 150)" },
+const RAW_ACCENTS: Record<
+  Exclude<AccentId, "custom">,
+  Record<ThemeMode, string>
+> = {
+  gold: { light: "oklch(0.46 0.1 78)", dark: "oklch(0.835 0.115 84)" },
+  azure: { light: "oklch(0.45 0.1 235)", dark: "oklch(0.8 0.1 235)" },
+  sage: { light: "oklch(0.45 0.09 160)", dark: "oklch(0.82 0.1 160)" },
+  ember: { light: "oklch(0.5 0.15 32)", dark: "oklch(0.78 0.14 35)" },
+  rose: { light: "oklch(0.49 0.12 350)", dark: "oklch(0.82 0.1 350)" },
+  violet: { light: "oklch(0.46 0.11 295)", dark: "oklch(0.8 0.1 295)" },
 };
 
 export interface MoodTokens {
@@ -679,15 +692,24 @@ export interface ThemeTokens {
   mood: Record<1 | 2 | 3 | 4 | 5, MoodTokens>;
 }
 
-/** Resolves a palette + accent pair into concrete RN colours. */
+/** Resolves a sky + accent pair into concrete RN colours. */
 export function resolveAppearanceTheme(
   paletteId: PaletteId,
   accentId: AccentId,
   mode: ThemeMode,
+  accentHue = 78,
 ): ThemeTokens {
   const raw = RAW_PALETTES[paletteId][mode];
-  const accent = oklch(RAW_ACCENTS[accentId][mode]);
+  const accent =
+    accentId === "custom"
+      ? oklch(
+          mode === "dark"
+            ? `oklch(0.835 0.115 ${accentHue})`
+            : `oklch(0.46 0.1 ${accentHue})`,
+        )
+      : oklch(RAW_ACCENTS[accentId][mode]);
   const moods = [1, 2, 3, 4, 5] as const;
+  const rawMood = mode === "dark" ? MOOD_DARK : MOOD_LIGHT;
   return {
     mode,
     background: oklch(raw.background),
@@ -711,9 +733,9 @@ export function resolveAppearanceTheme(
       moods.map((level, index) => [
         level,
         {
-          solid: oklch(raw.mood[index]!),
-          background: oklch(raw.moodBg[index]!),
-          border: oklch(raw.moodBorder[index]!),
+          solid: oklch(rawMood.solid[index]!),
+          background: oklch(rawMood.background[index]!),
+          border: oklch(rawMood.border[index]!),
         },
       ]),
     ) as ThemeTokens["mood"],

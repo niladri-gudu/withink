@@ -75,12 +75,6 @@ const PROFILE = {
     verificationCiphertext: "iv:cipher",
     kdfIterations: 600_000,
   },
-  lock: {
-    isLockEnabled: true,
-    hasPasscode: true,
-    autoLockTimeout: 15,
-    lockOnTabHide: true,
-  },
   user: { id: "user-1", name: "Test", email: "test@example.com" },
   lastKnownPlan: "free" as const,
   planCheckedAt: null,

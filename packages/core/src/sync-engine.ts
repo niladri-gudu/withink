@@ -41,6 +41,8 @@ export interface SyncPullPlan {
   pruneDates: string[];
   /** Dates to fetch: missing locally or newer on the server. */
   fetchDates: string[];
+  /** Server dates carrying a deletion tombstone (diagnostics/tests). */
+  deletedDates: string[];
 }
 
 /**
@@ -56,7 +58,10 @@ export interface SyncPullPlan {
  */
 export function planSyncPull(input: SyncPullPlanInput): SyncPullPlan {
   const pending = new Set(input.pendingDates);
-  const serverDates = new Set(input.serverEntries.map((entry) => entry.date));
+  const serverByDate = new Map(
+    input.serverEntries.map((entry) => [entry.date, entry]),
+  );
+  const serverDates = new Set(serverByDate.keys());
   const graceMs = input.pruneGraceMs ?? DEFAULT_PRUNE_GRACE_MS;
 
   const localUpdatedAt = new Map<string, string>();
@@ -68,8 +73,25 @@ export function planSyncPull(input: SyncPullPlanInput): SyncPullPlan {
   }
 
   const pruneDates: string[] = [];
+  const deletedDates: string[] = [];
+  for (const entry of input.serverEntries) {
+    if (entry.deleted) deletedDates.push(entry.date);
+  }
+
   for (const [date, updatedAt] of localUpdatedAt) {
-    if (serverDates.has(date) || pending.has(date)) continue;
+    if (pending.has(date)) continue;
+
+    // A tombstone is authoritative: the entry was deleted on another device,
+    // so drop the local copy immediately instead of waiting out the replication
+    // grace window. A pending local edit is preserved for explicit conflict
+    // resolution (the push path rejects it rather than resurrecting content).
+    const server = serverByDate.get(date);
+    if (server?.deleted) {
+      pruneDates.push(date);
+      continue;
+    }
+
+    if (serverDates.has(date)) continue;
     const timestamp = new Date(updatedAt).getTime();
     if (!Number.isFinite(timestamp)) continue;
     if (input.nowMs - timestamp > graceMs) pruneDates.push(date);
@@ -77,13 +99,26 @@ export function planSyncPull(input: SyncPullPlanInput): SyncPullPlan {
 
   const fetchDates: string[] = [];
   for (const entry of input.serverEntries) {
+    if (entry.deleted) continue; // tombstones are never fetched
     if (pending.has(entry.date)) continue;
     const local = localUpdatedAt.get(entry.date);
     if (!local) {
       fetchDates.push(entry.date);
       continue;
     }
-    if (new Date(entry.updatedAt).getTime() !== new Date(local).getTime()) {
+    const timestampChanged =
+      new Date(entry.updatedAt).getTime() !== new Date(local).getTime();
+    // `rev` is a stronger signal than a timestamp: if the server reports a
+    // different revision, fetch even when the second-resolution timestamps
+    // happen to collide.
+    const localRev = input.localIndex.find(
+      (row) => row.date === entry.date,
+    )?.rev;
+    const revChanged =
+      typeof entry.rev === "number" &&
+      typeof localRev === "number" &&
+      entry.rev !== localRev;
+    if (timestampChanged || revChanged) {
       fetchDates.push(entry.date);
     }
   }
@@ -93,5 +128,6 @@ export function planSyncPull(input: SyncPullPlanInput): SyncPullPlan {
     serverDates: [...serverDates],
     pruneDates,
     fetchDates,
+    deletedDates,
   };
 }

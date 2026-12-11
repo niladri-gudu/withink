@@ -6,7 +6,11 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { createEditorExtensions } from "@withink/editor";
 import { toast } from "sonner";
 
+import { decideInlineImageFallback } from "@/lib/inline-image";
+import { useEncryption } from "@/providers/encryption-provider";
 import { UpgradeDialog } from "@/features/billing/components/upgrade-dialog";
+
+import { syncFocusDimming } from "./focus-mode";
 
 let uploadCounter = 0;
 function generateTempId(): string {
@@ -24,6 +28,14 @@ interface EditorProps {
   content?: any;
   onChange?: (data: { html: string; text: string; json: any }) => void;
   onEditorReady?: (editor: any) => void;
+  /** Focus mode: dim every block but the one under the caret. */
+  focusMode?: boolean;
+  /**
+   * Reading mode. The SAME editor instance is kept mounted and made
+   * non-editable — there is no second renderer, so formatting, images and
+   * cursor-free selection behave exactly like the writing view.
+   */
+  editable?: boolean;
 }
 
 function getEditorSnapshot(editorInstance: any) {
@@ -35,11 +47,23 @@ function getEditorSnapshot(editorInstance: any) {
   };
 }
 
-function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
+function TiptapEditor({
+  content = "",
+  onChange,
+  onEditorReady,
+  focusMode = false,
+  editable = true,
+}: EditorProps) {
   const onChangeRef = useRef(onChange);
   const onEditorReadyRef = useRef(onEditorReady);
   const editorRef = useRef<any>(null);
+  const focusModeRef = useRef(focusMode);
+  const editableRef = useRef(editable);
   const snapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { isClientEncrypted } = useEncryption();
+  // The paste/drop handlers are created once with the first render, so the
+  // upload path reads encryption from a ref rather than a stale closure.
+  const isClientEncryptedRef = useRef(isClientEncrypted);
   // Gate #2 paywall: a photo upload rejected for storage quota opens the
   // upgrade dialog instead of silently embedding a base64 copy.
   const [storagePaywallOpen, setStoragePaywallOpen] = useState(false);
@@ -47,15 +71,39 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
   useEffect(() => {
     onChangeRef.current = onChange;
     onEditorReadyRef.current = onEditorReady;
+    focusModeRef.current = focusMode;
+    editableRef.current = editable;
+    isClientEncryptedRef.current = isClientEncrypted;
   });
+
+  // Focus mode follows the live ProseMirror DOM, re-applied after every
+  // transaction (typing moves the active paragraph) and when the shell
+  // toggles it. The document itself is never touched. Dimming is meaningless
+  // without a caret, so reading mode suppresses it.
+  useEffect(() => {
+    const current = editorRef.current;
+    const view = current && !current.isDestroyed ? current.view : null;
+    if (view) syncFocusDimming(view, focusMode && editable);
+  }, [focusMode, editable]);
+
+  const applyFocusDimming = useCallback(() => {
+    const current = editorRef.current;
+    const view = current && !current.isDestroyed ? current.view : null;
+    if (view) {
+      syncFocusDimming(view, focusModeRef.current && editableRef.current);
+    }
+  }, []);
 
   const flushSnapshot = useCallback(() => {
     if (snapshotTimerRef.current) {
       clearTimeout(snapshotTimerRef.current);
       snapshotTimerRef.current = null;
     }
-    if (editorRef.current) {
-      onChangeRef.current?.(getEditorSnapshot(editorRef.current));
+    // Cleanup order during navigation can destroy the view before this
+    // unmount flush runs; a destroyed editor has no document to serialize.
+    const current = editorRef.current;
+    if (current && !current.isDestroyed) {
+      onChangeRef.current?.(getEditorSnapshot(current));
     }
   }, []);
 
@@ -65,8 +113,9 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
     }
     snapshotTimerRef.current = setTimeout(() => {
       snapshotTimerRef.current = null;
-      if (editorRef.current) {
-        onChangeRef.current?.(getEditorSnapshot(editorRef.current));
+      const current = editorRef.current;
+      if (current && !current.isDestroyed) {
+        onChangeRef.current?.(getEditorSnapshot(current));
       }
     }, SNAPSHOT_DEBOUNCE_MS);
   }, []);
@@ -101,8 +150,12 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
     content,
     editorProps: {
       attributes: {
-        class:
-          "tiptap max-w-none focus:outline-none text-[1.125rem] leading-[1.65] font-serif text-foreground min-h-[350px] md:min-h-[450px]",
+        // The reading face, size, leading and measure come from the shared
+        // `.tiptap` stylesheet (`--journal-size`, `--journal-leading`,
+        // `--reading-width`); only the page floor and focus behaviour are
+        // set here. Deliberately no `max-w-none`: it would override the
+        // writer's reading width (SET-05).
+        class: "tiptap min-h-[45vh] focus:outline-none",
         "aria-label": "Journal entry content",
       },
       // Paste handler for images
@@ -138,11 +191,19 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
     },
     onCreate({ editor: createdEditor }) {
       editorRef.current = createdEditor;
+      syncFocusDimming(
+        createdEditor.view,
+        focusModeRef.current && editableRef.current,
+      );
       onChangeRef.current?.(getEditorSnapshot(createdEditor));
       onEditorReadyRef.current?.(createdEditor);
     },
     onUpdate() {
+      applyFocusDimming();
       scheduleSnapshot();
+    },
+    onSelectionUpdate() {
+      applyFocusDimming();
     },
     onBlur() {
       flushSnapshot();
@@ -150,9 +211,19 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
     immediatelyRender: false,
   });
 
+  // Flip the EXISTING instance; no remount, no second renderer, no lost
+  // scroll position. ProseMirror itself refuses edits while non-editable.
+  // A destroyed editor (mid-navigation teardown) has no view to touch.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (editor.isEditable !== editable) {
+      editor.setEditable(editable);
+    }
+  }, [editor, editable]);
+
   // Upload logic (uses R2 upload API, falls back to base64)
   async function uploadAndInsertImage(state: any, dispatch: any, file: File) {
-    if (!editor) return;
+    if (!editor || !editableRef.current) return;
 
     const tempId = generateTempId();
 
@@ -163,19 +234,23 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
       .setImage({ src: "/uploading.png", alt: tempId })
       .run();
 
+    // The fallback embeds the file we actually tried to upload (normally the
+    // compressed WebP), never the untouched original.
+    let uploadFile: File = file;
+
     try {
       // Compress the image before uploading (resizes to 1600px WebP at 80% quality)
       const { compressImage } = await import("@/lib/image-compressor");
-      const compressedFile = await compressImage(file);
+      uploadFile = await compressImage(file);
 
       // 2. Try pre-signed URL upload
       const res = await fetch("/api/media/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          filename: compressedFile.name,
-          contentType: compressedFile.type,
-          size: compressedFile.size,
+          filename: uploadFile.name,
+          contentType: uploadFile.type,
+          size: uploadFile.size,
         }),
       });
 
@@ -192,17 +267,31 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
       const { presignedUrl, publicUrl } = await res.json();
 
       // 3. Upload binary file
-      await fetch(presignedUrl, {
+      const upload = await fetch(presignedUrl, {
         method: "PUT",
-        body: compressedFile,
-        headers: { "Content-Type": compressedFile.type },
+        body: uploadFile,
+        headers: { "Content-Type": uploadFile.type },
       });
+      // A rejected PUT must not be treated as a successful upload.
+      if (!upload.ok) throw new Error("Upload failed");
 
       // 4. Replace placeholder with R2 URL
       replacePlaceholder(tempId, publicUrl);
       toast.success("Image uploaded successfully");
     } catch {
-      // Fallback: Convert to base64 locally so it still functions in Phase 5
+      const fallback = decideInlineImageFallback({
+        isClientEncrypted: isClientEncryptedRef.current,
+        bytes: uploadFile.size,
+      });
+      if (!fallback.allowed) {
+        // Too large to embed safely (especially once encrypted). Remove the
+        // placeholder and say so; do not leave a silently retrying image.
+        removePlaceholder(tempId);
+        toast.error("Image could not be uploaded. Try a smaller photo.");
+        return;
+      }
+
+      // Fallback: Convert to base64 locally so it still functions offline.
       const reader = new FileReader();
       reader.onload = (readerEvent) => {
         const base64Url = readerEvent.target?.result as string;
@@ -211,10 +300,10 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
           toast.success("Image embedded locally");
         } else {
           removePlaceholder(tempId);
-          toast.error("Failed to load image");
+          toast.error("Image could not be uploaded.");
         }
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(uploadFile);
     }
   }
 
@@ -248,9 +337,9 @@ function TiptapEditor({ content = "", onChange, onEditorReady }: EditorProps) {
 
   return (
     <div
-      className="min-h-[350px] max-w-none cursor-text bg-transparent md:min-h-[450px]"
+      className="min-h-[45vh] max-w-none cursor-text bg-transparent"
       onClick={(e) => {
-        if (e.target === e.currentTarget && editor) {
+        if (editable && e.target === e.currentTarget && editor) {
           editor.chain().focus("end").run();
         }
       }}

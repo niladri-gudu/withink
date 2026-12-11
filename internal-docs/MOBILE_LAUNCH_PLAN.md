@@ -171,8 +171,9 @@ This also closes most of roadmap item E6 (sync hardening), so it is not mobile-o
    matrix?"
 7. **Create `internal-docs/MOBILE_PARITY.md`**: one row per feature, one column per
    platform, updated in the same PR as any behavior change.
-8. **Device identity:** each install gets an id and counts toward the synced-device cap
-   (`MONETIZATION_PLAN.md:231-233`), so web and native sessions are consistent.
+8. **Session identity:** native bearer sessions share the concurrent-session cap with
+   web cookie sessions (`MONETIZATION_PLAN.md` §6 Gate #3). There is no per-install
+   device id and no durable device registry; the cap is a best-effort soft-kick.
 
 **Phase 0 status (2026-11-26): shipped.**
 
@@ -185,8 +186,9 @@ This also closes most of roadmap item E6 (sync hardening), so it is not mobile-o
 - Sync routes return coded errors; `@withink/api-client` parses code/details.
 - CI is restored; core, contracts, API-client and crypto golden-vector tests run in the
   workspace suite.
-- Device identity moved to Phase 2 — it needs the synced-device cap and would be dead
-  weight before that cap lands.
+- Durable device identity is deferred to Phase 2; native bearer sessions
+  already share the concurrent-session cap, and the cap is a best-effort
+  soft-kick rather than a per-install registry.
 - Full push/pull orchestration still lives in `diary-cache-service`; the decision logic
   is shared, and the loop can move onto `LocalStore` + `RemoteApi` when the native
   adapter exists (Phase 3).

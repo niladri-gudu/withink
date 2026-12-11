@@ -1,15 +1,15 @@
 "use client";
 
 import {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  startTransition,
 } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@withink/ui/button";
 import { Calendar } from "@withink/ui/calendar";
@@ -19,18 +19,31 @@ import {
   ArrowLeft,
   Calendar as CalendarIcon,
   Loader2,
+  Lock,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { addDays, formatDisplayDate, formatNumericDate } from "@/lib/utils/date";
+import { decryptText, encryptText, isCiphertext } from "@/lib/crypto-client";
+import {
+  addDays,
+  formatDisplayDate,
+  formatNumericDate,
+} from "@/lib/utils/date";
+import { countWords } from "@/lib/utils/text";
+import { useEncryption } from "@/providers/encryption-provider";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { UpgradeDialog } from "@/features/billing/components/upgrade-dialog";
 import type { ResolvedPlan } from "@/features/billing/config/plans";
-import { decryptText, encryptText, isCiphertext } from "@/lib/crypto-client";
-import { countWords } from "@/lib/utils/text";
-import { useEncryption } from "@/providers/encryption-provider";
 import { EditorToolbarDock } from "@/features/journal/components/editor/editor-toolbar-dock";
+import { useEditorCaretGuard } from "@/features/journal/components/editor/use-editor-caret-guard";
+
+import {
+  deleteLetterAction,
+  sealLetterAction,
+  upsertLetterAction,
+  type LetterFullRecord,
+} from "../actions/letter-actions";
 
 // The letter composer shares the journal's Tiptap graph — by far the largest
 // client dependency on this route. Load it on demand, exactly like the journal
@@ -50,13 +63,6 @@ const TiptapEditor = dynamic(
     ),
   },
 );
-
-import {
-  deleteLetterAction,
-  sealLetterAction,
-  upsertLetterAction,
-  type LetterFullRecord,
-} from "../actions/letter-actions";
 
 interface LetterComposerProps {
   /** Owned active letter when editing; null when composing fresh. */
@@ -100,10 +106,16 @@ export function LetterComposer({
   const [decryptedContent, setDecryptedContent] = useState<any>(
     initialLetter ? null : {},
   );
-  const [editorContent, setEditorContent] = useState({ html: "", text: "", json: {} });
+  const [editorContent, setEditorContent] = useState({
+    html: "",
+    text: "",
+    json: {},
+  });
   const [editorInstance, setEditorInstance] = useState<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [sealConfirmOpen, setSealConfirmOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   // Paywall trips immediately for Free/Plus users already at their cap —
@@ -173,8 +185,7 @@ export function LetterComposer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encrypted, masterKey]);
 
-  const ready =
-    decryptedContent !== null && (!encrypted || !!masterKey);
+  const ready = decryptedContent !== null && (!encrypted || !!masterKey);
 
   // --- Server-direct autosave (online-only by design) ----------------------
   const buildPlainPayload = useCallback(
@@ -291,7 +302,15 @@ export function LetterComposer({
         saveTimerRef.current = null;
       }
     };
-  }, [title, unlockDate, editorContent.html, editorContent.text, editorContent.json, ready, doSave]);
+  }, [
+    title,
+    unlockDate,
+    editorContent.html,
+    editorContent.text,
+    editorContent.json,
+    ready,
+    doSave,
+  ]);
 
   // Flush pending changes when the tab hides or the page unloads. The ref
   // indirection keeps this mount-only: doSave changes identity every render,
@@ -320,16 +339,13 @@ export function LetterComposer({
   }, []);
 
   // Keyboard avoidance moved into EditorToolbarDock (shared with the journal
-  // editor). The reported offset keeps the caret's scroll-padding honest so
-  // the toolbar never covers the line being written.
+  // editor). The caret guard owns the scroller's padding and keeps the caret
+  // above the dock + soft keyboard (the document never scrolls).
   const [toolbarBottom, setToolbarBottom] = useState(16);
-  useEffect(() => {
-    const root = document.documentElement;
-    root.style.scrollPaddingBottom = `${toolbarBottom + 120}px`;
-    return () => {
-      root.style.scrollPaddingBottom = "0px";
-    };
-  }, [toolbarBottom]);
+  useEditorCaretGuard(editorInstance, {
+    dockOffset: toolbarBottom,
+    reserveDock: true,
+  });
 
   // --- Seal / delete -------------------------------------------------------
   const handleSeal = useCallback(async () => {
@@ -398,63 +414,64 @@ export function LetterComposer({
 
   return (
     <div className="relative flex min-h-full w-full flex-col">
-      {/* The open page: the same ruled ground the journal editor writes on. */}
       <div
-        aria-hidden="true"
-        className="ledger-rules pointer-events-none absolute inset-0"
-      />
-      <div className="relative mx-auto w-full max-w-3xl px-4 pt-5 pb-[calc(11rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8">
-        {/* Header row: back · hand note · save state */}
-        <div className="border-border/40 flex items-center gap-2 border-b pb-3">
-          <Button asChild variant="ghost" size="sm" className="h-9">
-            <Link
-              href="/letters"
-              aria-label="Back to letters"
-              className="text-muted-foreground"
-            >
-              <ArrowLeft className="h-4 w-4" />
+        className="relative mx-auto w-full max-w-3xl px-4 pt-4 sm:px-6 sm:pt-6"
+        style={{
+          // Keyboard-height room so the last line can rise above the dock on
+          // iOS, where the layout viewport does not shrink.
+          paddingBottom: `calc(${toolbarBottom}px + 10rem + env(safe-area-inset-bottom))`,
+        }}
+      >
+        {/* Instrument header: back, the letter's state, the save readout */}
+        <div className="flex items-center gap-2">
+          <Button asChild variant="ghost" size="icon">
+            <Link href="/letters" aria-label="Back to letters">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
-          <span className="text-muted-foreground/70 font-hand truncate text-lg leading-none">
-            {initialLetter ? "an unfinished letter" : "a letter in the making"}
-          </span>
+          <div className="min-w-0">
+            <p className="text-readout text-muted-foreground">
+              Letters <span aria-hidden="true">/</span>{" "}
+              {initialLetter ? "Editing" : "New"}
+            </p>
+          </div>
           <div className="flex-1" />
           <span
             aria-live="polite"
             className={cn(
-              "text-caption tabular-nums",
+              "text-readout tabular-nums",
               saveState === "error"
                 ? "text-destructive"
-                : "text-muted-foreground/60",
+                : "text-muted-foreground",
             )}
           >
-            {saveLabel}
+            {saveLabel || "Autosaves"}
           </span>
         </div>
+        <div className="border-border mt-3 border-t" />
 
-        {/* Envelope fields */}
-        <div className="mt-6 space-y-4">
-          <div
-            aria-hidden="true"
-            className="from-accent/60 via-accent/25 h-[2px] w-24 rounded-full bg-gradient-to-r to-transparent"
-          />
+        {/* The letter's address: title, then the day it opens */}
+        <div className="mt-8">
           <input
             placeholder="Dear future me…"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-label="Letter title"
-            className="text-foreground placeholder:text-muted-foreground/30 w-full bg-transparent font-serif text-3xl leading-tight font-bold tracking-tight outline-none sm:text-4xl"
+            className="text-foreground placeholder:text-muted-foreground/40 w-full bg-transparent font-serif text-3xl leading-tight font-semibold tracking-[-0.02em] outline-none sm:text-4xl"
           />
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
             <Popover open={dateOpen} onOpenChange={setDateOpen}>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
-                  className="h-11 gap-2 font-serif"
+                  className="h-11 gap-2 font-mono text-[0.8125rem] tabular-nums"
                   aria-label="Choose the day this letter opens"
                 >
-                  <CalendarIcon className="text-muted-foreground h-4 w-4" />
+                  <CalendarIcon
+                    className="text-muted-foreground h-4 w-4"
+                    aria-hidden="true"
+                  />
                   {unlockDate ? formatNumericDate(unlockDate) : "Choose a day"}
                 </Button>
               </PopoverTrigger>
@@ -475,19 +492,24 @@ export function LetterComposer({
                 />
               </PopoverContent>
             </Popover>
-            <p className="text-muted-foreground/70 font-hand text-base">
+            <p className="text-caption max-w-[32ch]">
               {unlockDate
-                ? "it opens on its day — never before"
-                : "pick the day it should wake up"}
+                ? "It stays sealed until this day. Never before."
+                : "Pick the day this letter should open."}
             </p>
           </div>
         </div>
 
+        <div className="border-border mt-8 border-t" />
+
         {/* Editor surface — the toolbar lives in the fixed bottom chrome */}
-        <div className="prose-container mt-6">
+        <div className="mt-6">
           {!ready ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="text-accent h-6 w-6 animate-spin" />
+              <Loader2
+                className="text-accent h-6 w-6 animate-spin"
+                aria-label="Decrypting your letter"
+              />
             </div>
           ) : (
             <TiptapEditor
@@ -503,23 +525,33 @@ export function LetterComposer({
         </div>
 
         {/* Seal / delete footer */}
-        <div className="border-border/60 mt-8 flex flex-wrap items-center justify-end gap-3 border-t pt-5">
-          {letterId && (
+        <div className="border-border mt-10 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+          {letterId ? (
             <Button
               variant="ghost"
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               onClick={() => setDeleteConfirmOpen(true)}
             >
-              <Trash2 className="h-4 w-4" /> Delete
+              <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
             </Button>
+          ) : (
+            <span className="text-readout text-muted-foreground">Draft</span>
           )}
-          <Button
-            onClick={() => setSealConfirmOpen(true)}
-            disabled={!unlockDate || !ready}
-            className="h-11"
-          >
-            Seal letter
-          </Button>
+          <div className="flex items-center gap-4">
+            {!unlockDate && (
+              <span className="text-caption hidden sm:inline">
+                Choose a day to seal
+              </span>
+            )}
+            <Button
+              onClick={() => setSealConfirmOpen(true)}
+              disabled={!unlockDate || !ready}
+              className="h-11 gap-2"
+            >
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              Seal letter
+            </Button>
+          </div>
         </div>
       </div>
 

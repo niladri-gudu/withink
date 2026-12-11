@@ -5,7 +5,6 @@ import { getRequestSession } from "@/lib/request-cache";
 import { apiError, apiErrorFrom } from "@/server/api-error";
 import { rateLimit } from "@/server/rate-limit";
 import { EncryptionSettingsRepository } from "@/features/encryption/repositories/encryption-settings-repository";
-import { LockRepository } from "@/features/lock/repositories/lock-repository";
 
 /**
  * Safe bootstrap for native clients: identity hint plus the material needed to
@@ -30,10 +29,9 @@ export async function GET() {
       );
     }
 
-    const [encryption, lock] = await Promise.all([
-      EncryptionSettingsRepository.getSettings(session.user.id),
-      LockRepository.getSettings(session.user.id),
-    ]);
+    const encryption = await EncryptionSettingsRepository.getSettings(
+      session.user.id,
+    );
 
     const body: MobileBootstrap = {
       user: {
@@ -46,11 +44,6 @@ export async function GET() {
         encryptionSalt: encryption?.encryptionSalt ?? "",
         verificationCiphertext: encryption?.verificationCiphertext ?? "",
         kdfIterations: encryption?.kdfIterations ?? 100_000,
-      },
-      lock: {
-        isLockEnabled: lock?.isLockEnabled ?? false,
-        autoLockTimeout: lock?.autoLockTimeout ?? 0,
-        hasPasscode: Boolean(lock?.passcodeHash),
       },
     };
 

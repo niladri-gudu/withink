@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type ComponentType,
 } from "react";
 import Link from "next/link";
 import {
@@ -14,28 +15,26 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Button } from "@withink/ui/button";
-import { Card, CardContent } from "@withink/ui/card";
 import { IconButton } from "@withink/ui/icon-button";
 import { Skeleton } from "@withink/ui/skeleton";
 import { cn } from "@withink/utils";
 import {
   Angry,
-  Calendar,
   ChevronLeft,
   ChevronRight,
-  EllipsisVertical,
-  FileText,
   FolderInput,
   Frown,
-  Loader2,
   Meh,
+  SearchX,
   Smile,
   SmilePlus,
+  Trash2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 
 import { ROUTES } from "@/constants/routes";
+import { moodLabel } from "@/lib/moods";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -72,7 +71,7 @@ interface EntriesTimelineProps {
   onEntryDeleted?: () => void;
 }
 
-const moodIcons: Record<number, React.ComponentType<{ className?: string }>> = {
+const moodIcons: Record<number, ComponentType<{ className?: string }>> = {
   1: Angry,
   2: Frown,
   3: Meh,
@@ -90,10 +89,39 @@ const moodColors: Record<number, string> = {
 
 const LIMIT = 5;
 
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function monthKey(date: string): string {
+  return date.slice(0, 7);
+}
+
+function monthHeading(date: string): string {
+  const [year, month] = date.split("-").map(Number);
+  if (!year || !month) return date;
+  return `${MONTH_NAMES[month - 1] ?? ""} ${year}`;
+}
+
+function weekdayAbbrev(date: string): string {
+  return formatDisplayDate(date, { weekday: "short" });
+}
+
 function getSnippet(
   text: string,
   query: string,
-  maxLength: number = 180,
+  maxLength: number = 200,
 ): string {
   if (!query || !query.trim()) {
     return text.length > maxLength ? text.substring(0, maxLength) + "…" : text;
@@ -132,7 +160,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
         part.toLowerCase() === trimmedQuery.toLowerCase() ? (
           <mark
             key={i}
-            className="bg-accent/20 text-foreground rounded px-0.5 font-medium"
+            className="bg-accent-soft text-foreground rounded-xs px-0.5"
           >
             {part}
           </mark>
@@ -144,6 +172,12 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
+/**
+ * The observations timeline. Entries hang off a single meridian rule; each
+ * day opens with its numeral and weekday in the left column, and months open
+ * with a dated heading above them. All fetching, pagination, delete/move and
+ * the background ZK cache sync are unchanged.
+ */
 export function EntriesTimeline({
   initialEntries,
   initialTotal,
@@ -202,7 +236,7 @@ export function EntriesTimeline({
     const runSync = async () => {
       setIsSyncing(true);
       // Throttle progress updates to ~2/sec so background cache sync doesn't
-      // re-render the whole (animated) timeline list on every completed chunk.
+      // re-render the whole timeline list on every completed chunk.
       let lastUpdate = 0;
       try {
         await diaryCacheService.syncDiaryCache(
@@ -252,7 +286,7 @@ export function EntriesTimeline({
   }, [isClientEncrypted, masterKey, localToday, queryClient]);
 
   // Fetch updated page list using react-query (supporting fast local search for ZK mode)
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: [
       "entries",
       {
@@ -269,10 +303,17 @@ export function EntriesTimeline({
     queryFn: async () => {
       if (isClientEncrypted && masterKey) {
         // Fetch and decrypt metadata directly from browser cache (no network overhead!)
-        const cached = await diaryCacheService.getLocalCacheTimeline(masterKey);
+        const cacheRead =
+          await diaryCacheService.getLocalCacheTimelineWithStatus(masterKey);
+        if (!cacheRead.ok) {
+          // An unreadable database is NOT an empty diary. Throwing puts the
+          // query into its error state so the recovery row renders.
+          throw new Error("The on-device archive could not be read.");
+        }
+        const cached = cacheRead.value;
 
         // Filter against the FULL decrypted text so search matches words
-        // anywhere in an entry, not just the 240-char preview snippet, plus
+        // anywhere in an entry, not just the preview snippet, plus
         // human-readable date forms ("Jul 1", "July 4, 2026").
         const filtered = filterLocalTimeline(cached, {
           moodFilter: moodFilter === "all" ? "all" : Number(moodFilter),
@@ -345,7 +386,12 @@ export function EntriesTimeline({
   // Show skeletons while reading local, and also while the first background
   // pull is filling an empty cache — never the "no entries" empty state.
   const awaitingLocalCache =
-    accountEncrypted && (!data || (localWarming && data.entries.length === 0));
+    accountEncrypted &&
+    // A failed read is not "still loading": without this guard the undefined
+    // query data keeps the skeleton branch mounted forever and the recovery
+    // row below can never render.
+    !isError &&
+    (!data || (localWarming && data.entries.length === 0));
 
   const deleteMutation = useMutation({
     mutationFn: (date: string) => deleteEntryAction(date),
@@ -386,75 +432,109 @@ export function EntriesTimeline({
       : null;
 
   const totalPages = Math.ceil(total / LIMIT);
+  const scopedNotebook =
+    notebookFilter !== "all"
+      ? notebooks.find((n) => n.id === notebookFilter)
+      : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="relative">
       {/* Background Syncing Progress Indicator */}
       {isSyncing && syncProgress.total > 0 && (
-        <div className="text-accent border-accent/15 bg-accent/5 flex animate-pulse items-center gap-2 rounded-xl border px-3 py-1.5 font-serif text-xs select-none">
-          <Loader2 className="text-accent h-3.5 w-3.5 shrink-0 animate-spin" />
-          <span>
-            Syncing journal cache: {syncProgress.current} of{" "}
-            {syncProgress.total} reflections...
-          </span>
+        <p
+          role="status"
+          className="text-readout text-muted-foreground mb-4 flex items-center gap-2 select-none"
+        >
+          <span
+            aria-hidden="true"
+            className="bg-accent h-1.5 w-1.5 animate-pulse rounded-full"
+          />
+          Syncing local archive — {syncProgress.current} / {syncProgress.total}
+        </p>
+      )}
+
+      {/* Background fetching rides on the controls' own hairline rather than
+          drawing a second rule nine pixels below it. */}
+      {isFetching && (
+        <div
+          className="absolute inset-x-0 -top-px h-px overflow-hidden"
+          aria-hidden="true"
+        >
+          <motion.div
+            className="bg-accent h-px w-1/3"
+            initial={{ x: "-100%" }}
+            animate={{ x: "300%" }}
+            transition={{ repeat: Infinity, duration: 1.4, ease: "easeInOut" }}
+          />
         </div>
       )}
 
-      {/* Timeline entries list */}
-      <div className="relative space-y-4">
-        {/* Subtle top progress bar for background fetching */}
-        <div className="bg-secondary/20 relative h-0.5 w-full overflow-hidden rounded-full">
-          {isFetching && (
-            <motion.div
-              className="bg-primary/80 h-full rounded-full"
-              initial={{ x: "-100%", width: "40%" }}
-              animate={{ x: "250%" }}
-              transition={{
-                repeat: Infinity,
-                duration: 1.4,
-                ease: "easeInOut",
-              }}
-            />
-          )}
+      {awaitingLocalCache ? (
+        <div className="space-y-0" aria-busy="true">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="border-border grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 border-b py-5"
+            >
+              <div className="space-y-1.5">
+                <Skeleton className="h-6 w-7" />
+                <Skeleton className="h-3 w-6" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-5 w-3/5" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            </div>
+          ))}
         </div>
-
-        {awaitingLocalCache ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((i) => (
-              <Card key={i} className="border-border/60 border">
-                <CardContent className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:p-8">
-                  <div className="flex w-full flex-grow space-y-3">
-                    <div className="flex w-full items-center gap-3">
-                      <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
-                      <div className="w-full max-w-xs space-y-2">
-                        <Skeleton className="h-5 w-4/5" />
-                        <Skeleton className="h-3 w-2/5" />
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : entries.length === 0 ? (
-          notebookFilter !== "all" && !debouncedSearch ? (
-            // Scoped empty state: this notebook simply has no pages yet.
-            <Card className="border-border/80 flex flex-col items-center justify-center border py-16 text-center">
-              <span className="border-border/40 bg-secondary/40 text-muted-foreground mb-4 flex h-14 w-14 items-center justify-center rounded-full border">
-                <FileText className="h-6 w-6" />
-              </span>
-              <p className="text-serif text-foreground mb-1 text-lg font-semibold">
-                This notebook is waiting for its first page
-              </p>
-              <p className="text-body-small text-muted-foreground max-w-sm">
-                {notebooks.find((n) => n.id === notebookFilter)?.name ??
-                  "This notebook"}{" "}
-                has no entries yet. Today is a fine day to start it.
-              </p>
-              <Button asChild className="mt-6">
+      ) : isError ? (
+        // A failed read is not an empty diary and not a failed search:
+        // nothing was deleted, and the user can safely retry.
+        <div role="alert" className="px-2 py-16 text-center sm:px-6">
+          <SearchX
+            className="text-muted-foreground mx-auto h-5 w-5"
+            aria-hidden="true"
+          />
+          <h2 className="text-h2 text-foreground mx-auto mt-3 max-w-[24ch]">
+            Your archive couldn&apos;t be opened
+          </h2>
+          <p className="text-body-small text-muted-foreground mx-auto mt-2 max-w-[46ch]">
+            Entries on this device couldn&apos;t be read. Nothing has been
+            deleted.
+          </p>
+          <Button
+            type="button"
+            className="mt-6 h-10"
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : entries.length === 0 ? (
+        !scopedNotebook &&
+        !debouncedSearch &&
+        timeFilter === "all" &&
+        moodFilter === "all" ? (
+          // A genuinely empty diary is not a failed search. Welcome instead.
+          <div className="relative isolate overflow-hidden px-2 py-16 text-center sm:px-6">
+            <div
+              aria-hidden="true"
+              className="observation-field absolute inset-0 -z-10 opacity-70"
+            />
+            <p className="text-readout text-muted-foreground">The first page</p>
+            <h2 className="text-h2 text-foreground mx-auto mt-3 max-w-[24ch]">
+              No entries yet
+            </h2>
+            <p className="text-body-small text-muted-foreground mx-auto mt-2 max-w-[44ch]">
+              The streak begins with any page. Today&apos;s page will be the
+              first.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+              <Button asChild className="h-10">
                 <Link
                   href={
-                    `${ROUTES.APP.ENTRY(localToday)}?today=${localToday}&notebook=${notebookFilter}` as unknown as ComponentPropsWithoutRef<
+                    `${ROUTES.APP.ENTRY(localToday)}?today=${localToday}&from=entries` as unknown as ComponentPropsWithoutRef<
                       typeof Link
                     >["href"]
                   }
@@ -462,181 +542,256 @@ export function EntriesTimeline({
                   Write today&apos;s entry
                 </Link>
               </Button>
-            </Card>
-          ) : (
-            <Card className="border-border/80 flex flex-col items-center justify-center border py-16 text-center">
-              <span className="border-border/40 bg-secondary/40 text-muted-foreground mb-4 flex h-14 w-14 items-center justify-center rounded-full border">
-                <FileText className="h-6 w-6" />
-              </span>
-              <p className="text-serif text-foreground mb-1 text-lg font-semibold">
-                No matching reflections
-              </p>
-              <p className="text-body-small text-muted-foreground max-w-sm">
-                Adjust your search query or filters to find older journal logs,
-                or write a new entry.
-              </p>
-            </Card>
-          )
+              <Link
+                href={`${ROUTES.APP.SETTINGS}#data-export`}
+                className="text-caption text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
+              >
+                Download a copy of your journal
+              </Link>
+            </div>
+          </div>
+        ) : scopedNotebook &&
+          !debouncedSearch &&
+          timeFilter === "all" &&
+          moodFilter === "all" ? (
+          // Scoped empty state: this notebook simply has no pages yet.
+          <div className="relative isolate overflow-hidden px-2 py-16 text-center sm:px-6">
+            <div
+              aria-hidden="true"
+              className="observation-field absolute inset-0 -z-10 opacity-70"
+            />
+            <p className="text-readout text-muted-foreground">
+              Notebook · empty
+            </p>
+            <h2 className="text-h2 text-foreground mx-auto mt-3 max-w-[22ch]">
+              {scopedNotebook.name} is waiting for its first page
+            </h2>
+            <p className="text-body-small text-muted-foreground mx-auto mt-2 max-w-[44ch]">
+              Nothing has been filed here yet. Today is a fine day to start it.
+            </p>
+            <Button asChild className="mt-6 h-10">
+              <Link
+                href={
+                  `${ROUTES.APP.ENTRY(localToday)}?today=${localToday}&notebook=${notebookFilter}` as unknown as ComponentPropsWithoutRef<
+                    typeof Link
+                  >["href"]
+                }
+              >
+                Write today&apos;s entry here
+              </Link>
+            </Button>
+          </div>
         ) : (
-          <AnimatePresence mode="popLayout">
-            {entries.map((entry) => {
-              const MoodIcon =
-                (entry.mood && moodIcons[entry.mood]) || FileText;
-              const moodColor = entry.mood
-                ? moodColors[entry.mood]
-                : "text-muted-foreground/60 bg-muted/10 border-border/10";
+          <div className="px-2 py-16 text-center sm:px-6">
+            <SearchX
+              className="text-muted-foreground mx-auto h-5 w-5"
+              aria-hidden="true"
+            />
+            <h2 className="text-h2 text-foreground mx-auto mt-3 max-w-[22ch]">
+              Nothing matches that reading
+            </h2>
+            <p className="text-body-small text-muted-foreground mx-auto mt-2 max-w-[46ch]">
+              Try a shorter search, or widen the time range and mood. Older
+              entries are still in the archive.
+            </p>
+          </div>
+        )
+      ) : (
+        <ol aria-label="Entries, newest first">
+          <AnimatePresence initial={false} mode="popLayout">
+            {entries.map((entry, index) => {
+              const MoodIcon = entry.mood ? moodIcons[entry.mood] : null;
+              const previous = index > 0 ? entries[index - 1] : undefined;
+              const startsMonth =
+                !previous || monthKey(previous.date) !== monthKey(entry.date);
+              const day = entry.date.split("-")[2];
+              const notebookName = entry.notebookId
+                ? notebooks.find((n) => n.id === entry.notebookId)?.name
+                : undefined;
 
               return (
-                <motion.div
+                <motion.li
                   key={entry.date}
-                  initial={{ opacity: 0, y: 16 }}
+                  layout="position"
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: -8 }}
-                  transition={{ duration: 0.25, ease: "easeOut" }}
-                  className="group relative"
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="border-border border-b"
                 >
-                  {/* Visual side timeline node */}
-                  <div className="bg-border/20 absolute top-7 left-[-16px] hidden h-full w-[2px] group-last:h-0 lg:block" />
-                  <div className="border-background bg-accent absolute top-6 left-[-22px] hidden h-3.5 w-3.5 rounded-full border-2 transition-all duration-300 lg:block" />
+                  {startsMonth && (
+                    <h3 className="text-readout text-muted-foreground flex items-center gap-2.5 pt-8 pb-3">
+                      <span aria-hidden="true" className="bg-accent h-px w-5" />
+                      {monthHeading(entry.date)}
+                    </h3>
+                  )}
 
-                  <Card
-                    className="border-border/60 hover:border-border overflow-hidden border transition-all duration-300 hover:shadow-md"
-                    interactive
-                  >
-                    <CardContent className="flex flex-row items-start justify-between gap-2 p-5 sm:gap-6 sm:p-8">
-                      {/* Info */}
-                      <div className="min-w-0 flex-1 space-y-2.5">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={cn(
-                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
-                              moodColor,
-                            )}
-                          >
-                            <MoodIcon className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <Link
-                              href={
-                                `${ROUTES.APP.ENTRY(entry.date)}?today=${localToday}` as unknown as ComponentPropsWithoutRef<
-                                  typeof Link
-                                >["href"]
-                              }
-                              className="block"
-                            >
-                              <h3 className="text-foreground hover:text-primary truncate font-serif text-lg font-semibold tracking-tight transition-colors sm:text-xl">
-                                {entry.title ? (
-                                  <Highlight
-                                    text={entry.title}
-                                    query={debouncedSearch}
-                                  />
-                                ) : (
-                                  "Untitled Entry"
-                                )}
-                              </h3>
-                            </Link>
-                            {/* Meta row: date · words · notebook · mood — always visible */}
-                            <div className="text-running-head text-muted-foreground/60 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span className="flex items-center gap-1">
-                                <Calendar className="h-3 w-3" />
-                                <Highlight
-                                  text={formatDisplayDate(entry.date)}
-                                  query={debouncedSearch}
+                  <div className="group relative grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 py-5">
+                    {/* Left column: the day, plotted against the meridian */}
+                    <div className="relative flex flex-col items-end pt-0.5">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "bg-border absolute left-[calc(100%+0.5rem)] w-px",
+                          startsMonth ? "top-0 -bottom-5" : "-top-5 -bottom-5",
+                        )}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="bg-accent border-background absolute top-[0.6875rem] left-[calc(100%+0.5rem)] h-2 w-2 -translate-x-1/2 rounded-full border-2"
+                      />
+                      <time
+                        dateTime={entry.date}
+                        className="text-foreground font-serif text-[1.625rem] leading-none font-semibold tracking-[-0.03em] tabular-nums"
+                      >
+                        {day}
+                      </time>
+                      <span className="text-readout text-muted-foreground mt-1.5">
+                        {weekdayAbbrev(entry.date)}
+                      </span>
+                    </div>
+
+                    {/* Main column: readout, title, excerpt, actions */}
+                    <div className="min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-readout text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span className="tabular-nums">
+                            {entry.wordCount}{" "}
+                            {entry.wordCount === 1 ? "word" : "words"}
+                          </span>
+                          {notebooks.length > 1 &&
+                            notebookFilter === "all" &&
+                            notebookName && (
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="bg-border h-3 w-px"
                                 />
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{entry.wordCount} words</span>
-                              {notebooks.length > 1 &&
-                                notebookFilter === "all" &&
-                                entry.notebookId && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="max-w-[10rem] truncate">
-                                      {notebooks.find(
-                                        (n) => n.id === entry.notebookId,
-                                      )?.name ?? "Notebook"}
-                                    </span>
-                                  </>
+                                <span className="max-w-[12rem] truncate">
+                                  {notebookName}
+                                </span>
+                              </>
+                            )}
+                          {entry.mood && MoodIcon && (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="bg-border h-3 w-px"
+                              />
+                              <span
+                                className={cn(
+                                  "flex items-center gap-1 rounded-full border px-1.5 py-0.5",
+                                  moodColors[entry.mood],
                                 )}
-                            </div>
-                          </div>
+                              >
+                                <MoodIcon className="h-3 w-3" />
+                                {moodLabel(entry.mood)}
+                              </span>
+                            </>
+                          )}
                         </div>
 
-                        <p className="text-muted-foreground line-clamp-3 font-serif text-sm leading-relaxed">
-                          {entry.contentText ? (
+                        {/* Actions: visible icons → confirm Dialog (the one
+                            app-wide destructive convention; no hover-reveal). */}
+                        <div className="-mt-1 -mr-1 flex shrink-0 items-center">
+                          {notebooks.length > 1 && (
+                            <IconButton
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Move entry on ${formatDisplayDate(entry.date)} to another notebook`}
+                              title="Move to notebook"
+                              className="text-muted-foreground hover:text-foreground"
+                              onClick={() => setMoveDate(entry.date)}
+                            >
+                              <FolderInput
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            </IconButton>
+                          )}
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete entry on ${formatDisplayDate(entry.date)}`}
+                            title="Delete entry"
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleteDate(entry.date)}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </IconButton>
+                        </div>
+                      </div>
+
+                      <h4 className="mt-1.5">
+                        <Link
+                          href={
+                            `${ROUTES.APP.ENTRY(entry.date)}?today=${localToday}&from=entries` as unknown as ComponentPropsWithoutRef<
+                              typeof Link
+                            >["href"]
+                          }
+                          className="text-foreground hover:text-accent-text focus-visible:ring-ring line-clamp-1 rounded-md font-serif text-lg font-semibold tracking-[-0.01em] transition-colors focus-visible:ring-2 focus-visible:outline-none sm:text-xl"
+                        >
+                          {entry.title ? (
                             <Highlight
-                              text={getSnippet(
-                                entry.contentText,
-                                debouncedSearch,
-                              )}
+                              text={entry.title}
                               query={debouncedSearch}
                             />
                           ) : (
-                            "This entry is waiting for your next reflection."
+                            "Untitled Entry"
                           )}
-                        </p>
-                      </div>
+                        </Link>
+                      </h4>
 
-                      {/* Actions: visible icons → confirm Dialog (the one
-                          app-wide destructive convention; no hover-reveal).
-                          Move appears when the shelf has >1 notebook. */}
-                      {notebooks.length > 1 && (
-                        <IconButton
-                          variant="ghost"
-                          aria-label={`Move entry on ${formatDisplayDate(entry.date)} to another notebook`}
-                          title="Move to notebook"
-                          className="text-muted-foreground/70 hover:text-accent shrink-0"
-                          onClick={() => setMoveDate(entry.date)}
-                        >
-                          <FolderInput className="h-4 w-4" />
-                        </IconButton>
-                      )}
-                      <IconButton
-                        variant="ghost"
-                        aria-label={`Options for entry on ${formatDisplayDate(entry.date)}`}
-                        title="Entry options"
-                        className="text-muted-foreground/70 hover:text-destructive shrink-0"
-                        onClick={() => setDeleteDate(entry.date)}
-                      >
-                        <EllipsisVertical className="h-4 w-4" />
-                      </IconButton>
-                    </CardContent>
-                  </Card>
-                </motion.div>
+                      <p className="text-journal text-muted-foreground mt-1.5 line-clamp-2 max-w-[68ch] text-[0.9375rem] leading-normal">
+                        {entry.contentText ? (
+                          <Highlight
+                            text={getSnippet(
+                              entry.contentText,
+                              debouncedSearch,
+                            )}
+                            query={debouncedSearch}
+                          />
+                        ) : (
+                          "This entry is waiting for your next reflection."
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                </motion.li>
               );
             })}
           </AnimatePresence>
-        )}
-      </div>
+        </ol>
+      )}
 
-      {/* Pagination controls */}
+      {/* Pagination */}
       {totalPages > 1 && (
-        <div className="border-border/10 flex items-center justify-between border-t pt-4">
-          <span className="text-running-head text-muted-foreground/60">
-            Showing Page {page} of {totalPages} ({total} total)
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-readout text-muted-foreground tabular-nums">
+            Page {page} / {totalPages} · {total} entries
           </span>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               aria-label="Previous page"
-              className="h-10 cursor-pointer gap-1 rounded-xl text-xs sm:h-9"
+              className="h-10 cursor-pointer gap-1 sm:h-9"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1}
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Prev
             </Button>
             <Button
               variant="outline"
               size="sm"
               aria-label="Next page"
-              className="h-10 cursor-pointer gap-1 rounded-xl text-xs sm:h-9"
+              className="h-10 cursor-pointer gap-1 sm:h-9"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page === totalPages}
             >
               Next
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         </div>

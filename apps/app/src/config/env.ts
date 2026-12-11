@@ -69,6 +69,17 @@ const serverEnvSchema = z.object({
 
   // Bearer secret for /api/cron/notifications. The route returns 503 when unset.
   CRON_SECRET: z.string().min(1).optional(),
+
+  // Durable, append-only deletion log (optional). When DELETION_LOG_BUCKET is
+  // unset the log is disabled and disaster recovery is reported PARTIAL rather
+  // than silently claiming no-resurrection protection. Production SHOULD use a
+  // dedicated bucket with PutObject-only credentials; when the dedicated
+  // account/key vars are unset they fall back to the R2 credentials. See
+  // RUNBOOK_E_ACCOUNT_DELETION_AND_BACKUP_RETENTION.md.
+  DELETION_LOG_BUCKET: z.string().min(1).optional(),
+  DELETION_LOG_ACCOUNT_ID: z.string().min(1).optional(),
+  DELETION_LOG_ACCESS_KEY_ID: z.string().min(1).optional(),
+  DELETION_LOG_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

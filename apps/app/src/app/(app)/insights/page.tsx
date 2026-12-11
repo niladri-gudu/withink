@@ -36,10 +36,11 @@ export default async function InsightsPage() {
   //    timeline (the dashboard runs the shared pure aggregation), so the
   //    server aggregation read is skipped entirely. Legacy accounts keep the
   //    cached server path.
-  const encryptionSettings = await getRequestEncryptionSettings(
-    session.user.id,
-  );
-  const accountEncrypted = !!encryptionSettings?.isClientEncrypted;
+  const zkHint = !!cookieStore.get("withink-zk")?.value;
+  const accountEncrypted = zkHint
+    ? true
+    : !!(await getRequestEncryptionSettings(session.user.id))
+        ?.isClientEncrypted;
 
   const initialInsights = accountEncrypted
     ? null

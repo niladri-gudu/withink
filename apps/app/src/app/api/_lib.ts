@@ -1,12 +1,10 @@
 import type { NextResponse } from "next/server";
 import { API_ERROR_CODES, type ApiErrorCode } from "@withink/contracts";
 
-import { isBearerRequest } from "@/lib/api-auth";
 import { getRequestSession } from "@/lib/request-cache";
 import { apiError } from "@/server/api-error";
 import { logger } from "@/server/logger";
 import { rateLimit } from "@/server/rate-limit";
-import { LockService } from "@/features/lock/services/lock-service";
 
 /**
  * Better Auth throws `APIError("Failed to get session")` when the session
@@ -33,9 +31,8 @@ export type ApiSession =
 
 /**
  * Shared auth + rate-limit gate for every non-sync HTTP route the native
- * client calls. Session, lock and rate-limit semantics match the Server
- * Actions and `/api/sync/*`: bearer sessions skip the cookie unlock gate
- * because the device holds the master key.
+ * client calls. Session and rate-limit semantics match the Server Actions and
+ * `/api/sync/*`.
  */
 export async function requireApiSession(
   scope: string,
@@ -62,13 +59,6 @@ export async function requireApiSession(
         "Too many requests. Try again shortly.",
       ),
     };
-  }
-
-  if (!(await isBearerRequest())) {
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { response: apiError("LOCKED", "Locked") };
-    }
   }
 
   return { userId: session.user.id };

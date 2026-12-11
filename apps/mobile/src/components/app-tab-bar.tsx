@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import * as React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useDiary } from '@/providers/diary-provider';
+import { describeError, useDiary } from '@/providers/diary-provider';
 
 import { ThemedText } from './themed-text';
 import { ConfirmSheet, Sheet } from './ui';
@@ -31,6 +31,7 @@ const SECONDARY = [
   { label: 'Notebooks', href: '/notebooks', icon: 'library-outline' },
   { label: 'Letters', href: '/letters', icon: 'mail-outline' },
   { label: 'Flashbacks', href: '/flashbacks', icon: 'sparkles-outline' },
+  { label: 'Memory', href: '/memory', icon: 'git-branch-outline' },
   { label: 'Media', href: '/media', icon: 'images-outline' },
   { label: 'Settings', href: '/settings', icon: 'settings-outline' },
 ] as const;
@@ -49,9 +50,13 @@ export function AppTabBar() {
   const [busy, setBusy] = React.useState(false);
   const moreActive = SECONDARY.some((item) => pathname.startsWith(item.href));
 
-  function navigate(href: (typeof PRIMARY)[number]['href'] | (typeof SECONDARY)[number]['href']) {
+  function navigate(
+    href: (typeof PRIMARY)[number]['href'] | (typeof SECONDARY)[number]['href'],
+  ) {
     setMoreOpen(false);
-    router.navigate(href);
+    // Expo's generated route union is refreshed by `expo start`; the cast
+    // keeps a newly added route buildable before that regeneration.
+    router.navigate(href as Href);
   }
 
   async function confirmSignOut() {
@@ -60,6 +65,10 @@ export function AppTabBar() {
       await signOut();
       setSignOutOpen(false);
       router.replace('/sign-in');
+    } catch (err) {
+      // Sign-out is refused while unsynced edits remain; never silently drop
+      // them. Keep the sheet open so the user can retry after reconnecting.
+      Alert.alert('Could not sign out', describeError(err));
     } finally {
       setBusy(false);
     }

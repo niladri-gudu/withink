@@ -5,34 +5,45 @@ import {
   isAccentId,
   isFontId,
   isPaletteId,
+  isUiFontId,
   resolveAppearanceTheme,
   type AccentId,
   type FontId,
   type PaletteId,
+  type UiFontId,
 } from '@withink/tokens/native';
 
 import { buildAppTheme, type AppTheme } from '@/constants/theme';
 
-const STORAGE_KEY = 'withink.appearance.v1';
+const STORAGE_KEY = 'withink.appearance.v2';
 const LEGACY_KEYS = [
   'withink-palette',
   'withink-font',
   'withink-accent',
   'withink-paper-scale',
+  'withink.appearance.v1',
 ] as const;
 
 export interface AppearancePrefs {
+  /** The sky: midnight / aurora / ember / lunar / dusk. */
   palette: PaletteId;
+  /** The reading face. */
   font: FontId;
+  /** The interface face. */
+  uiFont: UiFontId;
   accent: AccentId;
+  /** Hue 0–359 for the `custom` accent. */
+  accentHue: number;
   /** Web parity: 0.80–1.20, default 1. */
   scale: number;
 }
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  palette: 'desk',
-  font: 'alegreya',
+  palette: 'midnight',
+  font: 'literata',
+  uiFont: 'schibsted',
   accent: 'gold',
+  accentHue: 78,
   scale: 1,
 };
 
@@ -41,17 +52,56 @@ function clampScale(value: number): number {
   return Math.min(1.2, Math.max(0.8, Math.round(value * 100) / 100));
 }
 
-async function readStoredPrefs(): Promise<Partial<AppearancePrefs>> {
+function clampHue(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_APPEARANCE.accentHue;
+  return ((Math.round(value) % 360) + 360) % 360;
+}
+
+type StoredPrefs = Partial<AppearancePrefs> & { paperScale?: unknown };
+
+function normalize(stored: StoredPrefs): AppearancePrefs {
+  // v1 stored a single `paperScale`; carry it across if present.
+  const scale =
+    typeof stored.scale === 'number'
+      ? stored.scale
+      : typeof stored.paperScale === 'number'
+        ? stored.paperScale
+        : DEFAULT_APPEARANCE.scale;
+  return {
+    palette: isPaletteId(stored.palette ?? '')
+      ? stored.palette!
+      : DEFAULT_APPEARANCE.palette,
+    font: isFontId(stored.font ?? '')
+      ? stored.font!
+      : DEFAULT_APPEARANCE.font,
+    uiFont: isUiFontId(stored.uiFont ?? '')
+      ? stored.uiFont!
+      : DEFAULT_APPEARANCE.uiFont,
+    accent: isAccentId(stored.accent ?? '')
+      ? stored.accent!
+      : DEFAULT_APPEARANCE.accent,
+    accentHue:
+      typeof stored.accentHue === 'number'
+        ? clampHue(stored.accentHue)
+        : DEFAULT_APPEARANCE.accentHue,
+    scale: clampScale(scale),
+  };
+}
+
+async function readStoredPrefs(): Promise<StoredPrefs> {
   try {
     if (Platform.OS === 'web') {
       const raw =
         typeof localStorage === 'undefined'
           ? null
-          : localStorage.getItem(STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as Partial<AppearancePrefs>) : {};
+          : localStorage.getItem(STORAGE_KEY) ??
+            localStorage.getItem('withink.appearance.v1');
+      return raw ? (JSON.parse(raw) as StoredPrefs) : {};
     }
-    const raw = await SecureStore.getItemAsync(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<AppearancePrefs>) : {};
+    const raw =
+      (await SecureStore.getItemAsync(STORAGE_KEY)) ??
+      (await SecureStore.getItemAsync('withink.appearance.v1'));
+    return raw ? (JSON.parse(raw) as StoredPrefs) : {};
   } catch {
     return {};
   }
@@ -80,14 +130,16 @@ interface AppearanceContextValue {
   loaded: boolean;
   setPalette: (palette: PaletteId) => void;
   setFont: (font: FontId) => void;
+  setUiFont: (uiFont: UiFontId) => void;
   setAccent: (accent: AccentId) => void;
+  setAccentHue: (hue: number) => void;
   setScale: (scale: number) => void;
   reset: () => void;
 }
 
 const fallbackTheme = buildAppTheme(
-  resolveAppearanceTheme('desk', 'gold', 'light'),
-  'alegreya',
+  resolveAppearanceTheme('midnight', 'gold', 'light'),
+  'literata',
 );
 
 const AppearanceContext = React.createContext<AppearanceContextValue>({
@@ -97,7 +149,9 @@ const AppearanceContext = React.createContext<AppearanceContextValue>({
   loaded: false,
   setPalette: () => {},
   setFont: () => {},
+  setUiFont: () => {},
   setAccent: () => {},
+  setAccentHue: () => {},
   setScale: () => {},
   reset: () => {},
 });
@@ -116,19 +170,8 @@ export function AppearanceProvider({
     void (async () => {
       const stored = await readStoredPrefs();
       if (cancelled) return;
-      setPrefs({
-        palette: isPaletteId(stored.palette ?? '')
-          ? stored.palette!
-          : DEFAULT_APPEARANCE.palette,
-        font: isFontId(stored.font ?? '')
-          ? stored.font!
-          : DEFAULT_APPEARANCE.font,
-        accent: isAccentId(stored.accent ?? '')
-          ? stored.accent!
-          : DEFAULT_APPEARANCE.accent,
-        scale: clampScale(stored.scale ?? 1),
-      });
-      // One-time migration from the web key names.
+      setPrefs(normalize(stored));
+      // One-time migration from the pre-appearance web key names.
       if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
         for (const key of LEGACY_KEYS) localStorage.removeItem(key);
       }
@@ -143,6 +186,7 @@ export function AppearanceProvider({
     setPrefs((current) => {
       const next = { ...current, ...patch };
       next.scale = clampScale(next.scale);
+      next.accentHue = clampHue(next.accentHue);
       void writeStoredPrefs(next);
       return next;
     });
@@ -152,11 +196,25 @@ export function AppearanceProvider({
   const theme = React.useMemo(
     () =>
       buildAppTheme(
-        resolveAppearanceTheme(prefs.palette, prefs.accent, mode),
+        resolveAppearanceTheme(
+          prefs.palette,
+          prefs.accent,
+          mode,
+          prefs.accentHue,
+        ),
         prefs.font,
         prefs.scale,
+        prefs.uiFont,
       ),
-    [prefs.palette, prefs.accent, prefs.font, prefs.scale, mode],
+    [
+      prefs.palette,
+      prefs.accent,
+      prefs.accentHue,
+      prefs.font,
+      prefs.uiFont,
+      prefs.scale,
+      mode,
+    ],
   );
 
   const value = React.useMemo<AppearanceContextValue>(
@@ -167,7 +225,9 @@ export function AppearanceProvider({
       loaded,
       setPalette: (palette) => update({ palette }),
       setFont: (font) => update({ font }),
+      setUiFont: (uiFont) => update({ uiFont }),
       setAccent: (accent) => update({ accent }),
+      setAccentHue: (accentHue) => update({ accentHue }),
       setScale: (scale) => update({ scale }),
       reset: () => update(DEFAULT_APPEARANCE),
     }),

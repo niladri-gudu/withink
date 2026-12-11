@@ -1,7 +1,6 @@
 import {
   MEDIA_ALLOWED_TYPES,
   MEDIA_MAX_FILE_BYTES,
-  UNLOCK_HEADER_NAME,
   type MediaFolder,
 } from '@withink/contracts';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -9,7 +8,6 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { createDiaryClient } from './api';
 import { getSessionToken } from './auth-client';
-import { getUnlockToken } from './session-state';
 
 export { absoluteMediaUrl, isQuotaError } from './media-url';
 
@@ -87,8 +85,6 @@ export function mediaRequestHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   const session = getSessionToken();
   if (session) headers.Authorization = `Bearer ${session}`;
-  const unlock = getUnlockToken();
-  if (unlock) headers[UNLOCK_HEADER_NAME] = unlock;
   return headers;
 }
 

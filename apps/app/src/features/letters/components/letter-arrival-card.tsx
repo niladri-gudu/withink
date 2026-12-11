@@ -2,36 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 
 import { decryptText, isCiphertext } from "@/lib/crypto-client";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
 import type { LetterMetaRecord } from "@/features/letters/services/letter-service";
 
-/** The reflection sheet's gold edge — something here asks to be opened. */
-function GoldEdge() {
-  return (
-    <div
-      aria-hidden="true"
-      className="from-accent/60 via-accent/25 absolute top-0 right-0 left-0 h-[2px] rounded-t-xl bg-gradient-to-r to-transparent"
-    />
-  );
-}
-
-/** The closed envelope — this letter waits to be read. */
-function EnvelopeDisc() {
-  return (
-    <span className="border-accent/40 bg-accent/10 text-accent flex size-9 shrink-0 items-center justify-center rounded-full border">
-      <Mail className="h-4 w-4" aria-hidden="true" />
-    </span>
-  );
-}
-
 /**
- * The one quiet envelope on the Today page: "a letter arrived for you."
- * Titles decrypt locally under zero-knowledge; skeleton strokes hold the
- * space until the master key lands.
+ * The one quiet envelope on the Today page: a ruled row that reads "a letter
+ * arrived for you." Titles decrypt locally under zero-knowledge; a skeleton
+ * stroke holds the line until the master key lands.
  */
 export function LetterArrivalCard({
   letters,
@@ -73,33 +54,40 @@ export function LetterArrivalCard({
     <Link
       href="/letters"
       aria-label={`A letter arrived: ${ready ? titles[letter.id] || "an untitled letter" : "loading"}. Open your letters.`}
-      className="group bg-card border-border focus-visible:ring-ring hover:border-accent/40 relative block w-full cursor-pointer overflow-hidden rounded-[0.75rem] border transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      className="group border-border hover:border-accent/60 focus-visible:ring-ring flex items-center gap-4 border-y py-4 transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
     >
-      <GoldEdge />
-      <div className="relative flex items-start gap-4 p-5">
-        <EnvelopeDisc />
-        <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground/70 font-hand text-base leading-snug">
-            a letter arrived for you
-          </p>
-          {!ready ? (
-            <div className="bg-muted/60 mt-1 h-4 w-2/3 animate-pulse rounded-md" />
-          ) : (
-            <p className="text-foreground truncate font-serif text-lg font-semibold">
-              {titles[letter.id] || "An untitled letter"}
-            </p>
-          )}
-          <p className="text-caption text-muted-foreground/60 mt-1">
-            written{" "}
-            {formatDisplayDate(letter.createdAt.slice(0, 10), {
-              year: undefined,
-            })}{" "}
-            · opened on{" "}
-            {formatDisplayDate(letter.unlockDate, { year: undefined })}
-            {extraCount > 0 ? ` · ${extraCount} more waiting` : ""}
-          </p>
-        </div>
-      </div>
+      <span
+        aria-hidden="true"
+        className="border-accent/40 bg-accent-soft text-accent flex size-10 shrink-0 items-center justify-center rounded-md border"
+      >
+        <Mail className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="text-readout text-accent-text block">
+          A letter arrived for you
+        </span>
+        {!ready ? (
+          <span className="bg-muted mt-1.5 block h-4 w-2/3 animate-pulse rounded-sm" />
+        ) : (
+          <span className="text-title text-foreground mt-1 block truncate">
+            {titles[letter.id] || "An untitled letter"}
+          </span>
+        )}
+        <span className="text-readout text-muted-foreground mt-1.5 block tabular-nums">
+          written{" "}
+          {formatDisplayDate(letter.createdAt.slice(0, 10), {
+            year: undefined,
+          })}{" "}
+          / opened {formatDisplayDate(letter.unlockDate, { year: undefined })}
+          {extraCount > 0
+            ? ` / ${extraCount} more waiting`
+            : ""}
+        </span>
+      </span>
+      <ArrowRight
+        aria-hidden="true"
+        className="text-tick group-hover:text-accent h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+      />
     </Link>
   );
 }

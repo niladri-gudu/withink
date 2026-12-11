@@ -20,7 +20,9 @@ export function reportClientError(
     message: error.message || "Unknown error",
     stack: error.stack,
     digest: error.digest,
-    url: typeof window !== "undefined" ? window.location.href : undefined,
+    // Path only: the query string/hash can carry a typed search term or other
+    // identifier, and this endpoint's payload is written to server logs.
+    url: typeof window !== "undefined" ? window.location.pathname : undefined,
   };
 
   fetch("/api/monitoring/errors", {

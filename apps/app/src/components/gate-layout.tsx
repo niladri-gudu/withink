@@ -16,7 +16,7 @@ interface GateLayoutProps {
  */
 export function GateLayout({ children, containerRef }: GateLayoutProps) {
   return (
-    <div className="bg-background fixed inset-0 z-[9999] flex flex-col overflow-y-auto select-none">
+    <div className="bg-background fixed inset-0 z-[9999] flex flex-col overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] select-none">
       <div
         aria-hidden="true"
         className="ledger-rules pointer-events-none fixed inset-0"
@@ -32,7 +32,7 @@ export function GateLayout({ children, containerRef }: GateLayoutProps) {
         </div>
         <div
           ref={containerRef as React.Ref<HTMLDivElement>}
-          className="bg-card border-border/80 animate-in fade-in mt-6 w-full space-y-6 rounded-xl border p-6 shadow-sm duration-300 sm:space-y-8 sm:p-8"
+          className="bg-card border-border/80 mt-6 w-full space-y-6 rounded-xl border p-6 shadow-sm sm:space-y-8 sm:p-8"
         >
           {children}
         </div>

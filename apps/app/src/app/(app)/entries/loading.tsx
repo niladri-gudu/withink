@@ -1,70 +1,65 @@
-import { Card } from "@withink/ui/card";
 import { Skeleton } from "@withink/ui/skeleton";
 
-import {
-  PageLoadingHeader,
-  PageLoadingShell,
-} from "@/features/app-shell/components/page-loading";
+import { PageLoadingShell } from "@/features/app-shell/components/page-loading";
 
 export default function EntriesLoading() {
   return (
     <PageLoadingShell>
-      <PageLoadingHeader
-        runningHead="Entries"
-        eyebrow="the archive, kept in order"
-        title="All"
-        accent="reflections."
-        description="Browse and search your journal history"
-        action={<Skeleton className="h-10 w-32 rounded-full" />}
-      />
+      <header className="space-y-5" aria-busy="true">
+        <div className="border-border flex flex-wrap items-end justify-between gap-4 border-b pb-6">
+          <Skeleton className="h-9 w-64 sm:h-11" />
+          <Skeleton className="h-10 w-28" />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="bg-accent h-px w-7" aria-hidden="true" />
+          <Skeleton className="h-3 w-64" />
+        </div>
+      </header>
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-3">
-        {/* Calendar + stats (1/3) */}
-        <div className="space-y-6 lg:col-span-1">
-          <Card className="border-border/60 bg-card/60 relative space-y-4 overflow-hidden rounded-xl border p-6 shadow-sm">
-            {/* Calendar month header */}
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-5 w-28" />
-              <div className="flex gap-2">
-                <Skeleton className="h-7 w-7 rounded-md" />
-                <Skeleton className="h-7 w-7 rounded-md" />
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-10">
+        <div className="flex flex-col gap-6">
+          <div className="border-border divide-border grid grid-cols-3 divide-x border-y">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-2 px-4 py-3">
+                <Skeleton className="h-2.5 w-12" />
+                <Skeleton className="h-6 w-10" />
               </div>
-            </div>
-            {/* Calendar grid */}
-            <div className="grid grid-cols-7 gap-1.5">
+            ))}
+          </div>
+          <div>
+            <Skeleton className="h-5 w-36" />
+            <div className="border-border mt-3 grid grid-cols-7">
               {Array.from({ length: 42 }).map((_, i) => (
-                <Skeleton key={i} className="aspect-square w-full rounded-md" />
+                <Skeleton
+                  key={i}
+                  className="border-border aspect-square border-b"
+                />
               ))}
             </div>
-            {/* Stats row */}
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="space-y-2">
-                  <Skeleton className="h-7 w-full" />
-                  <Skeleton className="h-3 w-3/4" />
-                </div>
-              ))}
-            </div>
-          </Card>
+          </div>
         </div>
 
-        {/* Timeline (2/3) */}
-        <div className="space-y-4 lg:col-span-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Card
+        <div className="min-w-0">
+          <div className="border-border flex items-center gap-2 border-b py-3">
+            <Skeleton className="h-10 flex-1" />
+            <Skeleton className="hidden h-10 w-32 sm:block" />
+            <Skeleton className="hidden h-10 w-32 sm:block" />
+          </div>
+          {[0, 1, 2, 3].map((i) => (
+            <div
               key={i}
-              className="border-border/60 bg-card/60 relative overflow-hidden rounded-xl border p-5 shadow-sm"
+              className="border-border grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 border-b py-5"
             >
-              <div className="flex items-start gap-4">
-                <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-5 w-1/2" />
-                  <Skeleton className="h-3 w-24" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-4/5" />
-                </div>
+              <div className="flex flex-col items-end gap-1.5 pt-0.5">
+                <Skeleton className="h-7 w-7" />
+                <Skeleton className="h-2.5 w-6" />
               </div>
-            </Card>
+              <div className="space-y-2">
+                <Skeleton className="h-2.5 w-32" />
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            </div>
           ))}
         </div>
       </div>

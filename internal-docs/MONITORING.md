@@ -201,6 +201,79 @@ Notes:
 
 ---
 
+## Backup & recovery monitoring (Phase 4C)
+
+Backups are provider-managed (Atlas snapshots / R2 backup bucket), so the app's
+`/api/health` stays dependency-free and intentionally does **not** query them.
+Instead, the operational tools emit and evaluate metadata:
+
+| Signal | Source | Tool |
+| --- | --- | --- |
+| Most recent successful backup + age | run metadata JSON | `dr:status` |
+| Backup failure | run metadata (`status: "failure"`) | `dr:status` |
+| Last verified restore age | run metadata (`restoreVerifiedAt`) | `dr:status --restore-max-age-minutes` |
+| Missing/orphaned objects, broken `user.image`/`feedback.imageUrl` | keys + metadata only | `dr:consistency` |
+| DB restore round-trip health | synthetic drill metadata | `dr:mongo-verify` |
+| Object backup/restore health | synthetic drill metadata | `dr:r2-verify` |
+
+### Wiring
+
+1. Run the backup job and write its metadata to a monitored directory (or upload
+   it to the operational store), e.g. `--metadata-out ./backup-metadata/db.json`.
+2. Evaluate on a schedule and alert on a non-zero exit:
+
+   ```sh
+   node apps/app/scripts/backup/status.mjs \
+     --runs-dir ./backup-metadata --rpo-minutes 1440 \
+     --rto-minutes 480 --restore-max-age-minutes 20160 --json-out status.json
+   ```
+
+   Exit `1` = unhealthy (missing/stale/failed backup or old restore verification).
+3. Better Stack: create a **heartbeat** and `curl` it only when `dr:status`
+   exits 0. A missing heartbeat pages; a failed run does not ping.
+4. Alert on `dr:consistency` exit `1` (orphaned/missing objects) — run it daily
+   read-only and after any restore.
+5. **Durable deletion log availability.** After every successful DB backup run
+   `dr:checkpoint` (writes a writer-health checkpoint). Alert when no checkpoint
+   is younger than the accepted window — `dr:export-deletions` then returns
+   PARTIAL and recovery must not claim full no-resurrection.
+6. **Heartbeat wrapper.** `scripts/backup/heartbeat.mjs` (script `dr:heartbeat`)
+   runs a check and pings Better Stack **only when the check exits 0** — a failed
+   check never pings, so the missing heartbeat pages:
+
+   ```sh
+   HEARTBEAT_URL="$BETTER_STACK_HEARTBEAT_URL" \
+   node apps/app/scripts/backup/heartbeat.mjs -- \
+     node apps/app/scripts/backup/status.mjs --runs-dir ./backup-metadata --rpo-minutes 1440
+   ```
+
+   Exit codes: `0` check passed + ping accepted · `1` check failed (no ping,
+   intentional) · `2` check passed but the ping request failed. The heartbeat
+   URL is a token: it is read from `HEARTBEAT_URL`/`--url` and never logged.
+7. **R2 backup mirror.** Schedule `dr:r2-mirror` (source → separate backup
+   bucket, checksum-verified) daily and before risky deploys; alert on exit `1`
+   or a `status:"failure"` run record. It only reads the primary bucket and
+   writes the backup bucket — never deletes either.
+
+### Thresholds (proposed)
+
+| Target | RPO | Alert when |
+| --- | --- | --- |
+| Database | 24 h on daily-snapshot tiers; minutes on M10+ continuous | no success within RPO, or latest run failed |
+| Objects | 24 h | no success within RPO |
+| Restore verification | 14 days | no verified restore within 14 days |
+| Consistency | daily | any orphaned/missing object |
+
+The run metadata is passed through a **strict field whitelist**
+(`status-lib.mjs`), so a run record can never carry a connection string,
+recovery code, master key, or journal content into an alert. The
+`dr:status` output is safe to attach to a status page.
+
+### Incident link
+
+Backup/recovery alerts → Runbook C (Full Disaster Recovery) and Runbook A
+(Database Recovery). Do not make `/api/health` depend on Mongo/R2.
+
 ## Vercel Speed Insights
 
 1. Open the **app** Vercel project (not docs) → **Speed Insights** tab →

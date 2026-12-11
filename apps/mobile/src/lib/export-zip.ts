@@ -1,18 +1,14 @@
-import { UNLOCK_HEADER_NAME } from '@withink/contracts';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { API_URL } from './config';
 import { getSessionToken } from './auth-client';
-import { getUnlockToken } from './session-state';
 
 /** Downloads the account export ZIP and hands it to the system share sheet. */
 export async function exportAndShare(): Promise<void> {
   const headers: Record<string, string> = {};
   const session = getSessionToken();
   if (session) headers.Authorization = `Bearer ${session}`;
-  const unlock = getUnlockToken();
-  if (unlock) headers[UNLOCK_HEADER_NAME] = unlock;
 
   const response = await fetch(`${API_URL}/api/export`, { headers });
   if (!response.ok) {
@@ -34,13 +30,25 @@ export async function exportAndShare(): Promise<void> {
   }
   file.write(bytes);
 
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, {
-      mimeType: 'application/zip',
-      UTI: 'com.pkware.zip-archive',
-      dialogTitle: 'Withink journal export',
-    });
-  } else {
-    throw new Error('Sharing is not available on this device.');
+  try {
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'application/zip',
+        UTI: 'com.pkware.zip-archive',
+        dialogTitle: 'Withink journal export',
+      });
+    } else {
+      throw new Error('Sharing is not available on this device.');
+    }
+  } finally {
+    // Do not leave the archive sitting in the device cache after the share
+    // sheet closes. Journal bodies are ciphertext for zero-knowledge accounts,
+    // but the archive still contains readable metadata and should not outlive
+    // the user's explicit export action.
+    try {
+      if (file.exists) file.delete();
+    } catch {
+      // Best-effort cleanup; the file also lives in the OS cache directory.
+    }
   }
 }

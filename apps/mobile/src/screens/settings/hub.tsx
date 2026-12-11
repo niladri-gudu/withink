@@ -88,10 +88,15 @@ export function SettingsHubScreen() {
 
   async function confirmSignOut() {
     setSignOutBusy(true);
+    setError(null);
     try {
       await signOut();
       setSignOutOpen(false);
       router.replace('/sign-in');
+    } catch (err) {
+      // Sign-out is refused while unsynced edits remain; keep the sheet open
+      // so the user can reconnect and retry instead of losing the writing.
+      setError(describeError(err));
     } finally {
       setSignOutBusy(false);
     }
@@ -104,7 +109,9 @@ export function SettingsHubScreen() {
       await createDiaryClient().deleteAccount(
         deletePassword.trim() || undefined,
       );
-      await signOut();
+      // The server-side account is already gone; local cleanup must proceed
+      // even if the (now-unauthorized) pending flush cannot run.
+      await signOut({ force: true });
       router.replace('/sign-in');
     } catch (err) {
       setError(describeError(err));
@@ -237,7 +244,7 @@ export function SettingsHubScreen() {
         <SectionLabel>Privacy & security</SectionLabel>
         <Card style={styles.list}>
           <ListRow
-            detail="Diary lock, encryption, biometrics, sign-in password"
+            detail="Diary password, biometrics, sign-in password"
             icon="finger-print-outline"
             label="Keys & locks"
             last

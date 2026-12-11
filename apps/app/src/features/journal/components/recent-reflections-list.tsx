@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { Button } from "@withink/ui/button";
 import { Skeleton } from "@withink/ui/skeleton";
+import { cn } from "@withink/utils";
 import {
   Angry,
   ArrowRight,
-  FileText,
   Frown,
   Meh,
   Smile,
@@ -17,12 +17,13 @@ import {
 
 import { ROUTES } from "@/constants/routes";
 import { safeDecryptText } from "@/lib/crypto-client";
+import { moodLabel } from "@/lib/moods";
 import { formatDisplayDate } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
 
 import { useLocalJournal } from "../hooks/use-local-journal";
 
-const moodIcons: Record<number, React.ComponentType<{ className?: string }>> = {
+const moodIcons: Record<number, ComponentType<{ className?: string }>> = {
   1: Angry,
   2: Frown,
   3: Meh,
@@ -55,6 +56,11 @@ interface RecentReflectionsListProps {
   local?: boolean;
 }
 
+/**
+ * The latest entries as an index: each row opens with the day's numeral in the
+ * left column, then the title, mood mark, and date readout. Rows are divided
+ * by hairlines, never boxed.
+ */
 export function RecentReflectionsList({
   initialEntries,
   today,
@@ -116,79 +122,106 @@ export function RecentReflectionsList({
 
   if (!isReady) {
     return (
-      <div className="divide-border/60 divide-y">
+      <ul className="divide-border divide-y" aria-busy="true">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-3 py-3">
-            <Skeleton className="text-running-head h-3 w-5 shrink-0" />
-            <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
+          <li key={i} className="flex items-center gap-3 py-3">
+            <Skeleton className="h-7 w-7 shrink-0" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Skeleton className="h-4 w-3/5" />
               <Skeleton className="h-2.5 w-2/5" />
             </div>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     );
   }
 
   if (entries.length === 0) {
     return (
-      <p className="text-muted-foreground/70 py-8 text-center font-serif text-sm italic">
-        The index is empty — today&apos;s page starts it.
-      </p>
+      <div className="py-8">
+        <p className="text-body-small text-muted-foreground">
+          No entries yet. Today&apos;s page will be the first.
+        </p>
+        <Button asChild variant="outline" className="mt-4 h-9">
+          <Link
+            href={
+              `${ROUTES.APP.ENTRY(today)}?today=${today}` as unknown as Route
+            }
+          >
+            Write today&apos;s entry
+          </Link>
+        </Button>
+      </div>
     );
   }
 
   return (
     <div>
-      {/* The codex index: ruled rows, shelf numerals, quiet mood markers */}
-      <ul className="divide-border/60 divide-y">
-        {entries.map((entry, index) => {
-          const MoodIcon = (entry.mood && moodIcons[entry.mood]) || FileText;
-          const moodColor = entry.mood
-            ? moodColors[entry.mood]
-            : "text-muted-foreground/60 bg-muted/10 border-border/10";
+      <ul className="divide-border divide-y">
+        {entries.map((entry) => {
+          const MoodIcon = entry.mood ? moodIcons[entry.mood] : null;
+          const moodName = moodLabel(entry.mood);
+          const day = entry.date.split("-")[2];
 
           return (
             <li key={entry.date}>
               <Link
                 href={`${ROUTES.APP.ENTRY(entry.date)}?today=${today}` as Route}
-                className="group hover:bg-secondary/50 -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors"
+                className="focus-visible:ring-ring group -mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <span
                   aria-hidden="true"
-                  className="text-running-head text-muted-foreground/50 w-5 shrink-0"
+                  className="text-foreground font-serif text-2xl leading-none font-semibold tracking-[-0.02em] tabular-nums"
                 >
-                  {String(index + 1).padStart(2, "0")}
+                  {day}
                 </span>
-                <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${moodColor}`}
-                >
-                  <MoodIcon className="h-3.5 w-3.5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="text-foreground group-hover:text-accent block truncate font-serif text-sm font-semibold transition-colors">
+                <span className="min-w-0">
+                  <span className="text-foreground group-hover:text-accent-text block truncate font-serif text-[0.9375rem] font-semibold transition-colors">
                     {entry.title || "Untitled Entry"}
                   </span>
-                  <span className="text-running-head text-muted-foreground/60">
-                    {formatDisplayDate(entry.date)}
+                  <span className="text-readout text-muted-foreground mt-0.5 block truncate">
+                    {formatDisplayDate(entry.date, {
+                      weekday: "short",
+                      month: "short",
+                      year: "numeric",
+                    })}
                   </span>
                 </span>
+                {entry.mood ? (
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 items-center justify-center rounded-full border",
+                      moodColors[entry.mood],
+                    )}
+                    title={moodName ? `Mood: ${moodName}` : undefined}
+                  >
+                    {MoodIcon && <MoodIcon className="h-3.5 w-3.5" />}
+                    <span className="sr-only">
+                      {moodName ? `Mood: ${moodName}` : "Mood"}
+                    </span>
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="border-tick h-2 w-2 rounded-full border"
+                  />
+                )}
               </Link>
             </li>
           );
         })}
       </ul>
-      <div className="border-border/60 mt-1 flex justify-end border-t pt-3">
+
+      <div className="border-border mt-1 border-t pt-3">
         <Button
           asChild
           variant="ghost"
           size="sm"
-          className="text-muted-foreground hover:text-foreground cursor-pointer gap-1.5 p-0 font-serif text-xs tracking-[0.16em] uppercase hover:bg-transparent"
+          className="text-readout text-muted-foreground hover:text-foreground h-9 cursor-pointer gap-1.5 px-0 hover:bg-transparent"
         >
           <Link href={ROUTES.APP.ENTRIES}>
-            View Archive
-            <ArrowRight className="h-3 w-3" />
+            View timeline
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
         </Button>
       </div>

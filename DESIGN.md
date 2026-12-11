@@ -1,323 +1,248 @@
 ---
-name: Withink (app + docs surfaces)
-description: A private journal kept as a warm field notebook — the app is the inside of the notebook; the marketing site is the notebook's cover. Your ordinary days are worth keeping.
+name: Withink — Meridian
+description: A private observatory for the days of your life. Deep indigo night and porcelain daylight, moon-ivory ink, one star-gold accent, and plotted traces instead of dashboard cards. Your ordinary days are worth keeping.
 colors:
-  manila: "oklch(0.925 0.022 82)"
-  ledger-paper: "oklch(0.972 0.013 85)"
-  ink: "oklch(0.24 0.028 48)"
-  ink-fade: "oklch(0.47 0.02 52)"
-  hairline: "oklch(0.84 0.018 79)"
-  old-paper-gold-hardened: "oklch(0.5 0.105 75)"
-  vermilion: "oklch(0.5 0.15 30)"
-  umber: "oklch(0.21 0.018 70)"
-  umber-card: "oklch(0.265 0.018 70)"
-  parchment: "oklch(0.92 0.015 80)"
-  night-gold: "oklch(0.74 0.11 75)"
-  night-hairline: "oklch(0.34 0.016 70)"
-  night-ink-fade: "oklch(0.68 0.018 75)"
-  night-vermilion: "oklch(0.66 0.13 30)"
-  desk-sand: "oklch(0.948 0.017 84)"
+  daylight-ground: "oklch(0.972 0.006 250)"
+  daylight-surface: "oklch(0.995 0.002 250)"
+  indigo-ink: "oklch(0.215 0.031 268)"
+  indigo-muted: "oklch(0.455 0.022 260)"
+  bronze-light: "oklch(0.46 0.1 78)"
+  midnight-ground: "oklch(0.155 0.028 268)"
+  midnight-surface: "oklch(0.198 0.028 268)"
+  moon-ivory: "oklch(0.945 0.012 88)"
+  mist: "oklch(0.7 0.02 258)"
+  star-gold: "oklch(0.835 0.115 84)"
+  aurora-cyan: "oklch(0.78 0.09 195)"
+  night-border: "oklch(0.305 0.024 268)"
 typography:
   display:
-    fontFamily: "Alegreya, Georgia, serif"
-    fontSize: "fluid clamp() — historical px at ≥1024px, scales down to ~min at 375px"
-    fontWeight: 700
-    lineHeight: 1.15
-    letterSpacing: "-0.02em"
-  headline:
-    fontFamily: "Alegreya, Georgia, serif"
-    fontSize: "1.875rem"
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "clamp(2.75rem, 2rem + 4.4vw, 5rem)"
     fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "-0.005em"
-  body:
-    fontFamily: "Alegreya, Georgia, serif"
-    fontSize: "1rem"
+    lineHeight: 1.02
+    letterSpacing: "-0.03em"
+  hero:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "clamp(2.125rem, 1.7rem + 2.4vw, 3.5rem)"
+    fontWeight: 600
+    lineHeight: 1.08
+    letterSpacing: "-0.025em"
+  journal:
+    fontFamily: "Literata, Georgia, serif"
+    fontSize: "1.1875rem (user: 1–1.5rem)"
     fontWeight: 400
-    lineHeight: 1.625
-  running-head:
-    fontFamily: "Alegreya, Georgia, serif"
+    lineHeight: "1.75 (user: 1.5–2)"
+  ui:
+    fontFamily: "Schibsted Grotesk, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.6
+  readout:
+    fontFamily: "Spline Sans Mono, monospace"
     fontSize: "0.6875rem"
     fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "0.16em"
+    letterSpacing: "0.08em"
     textTransform: uppercase
-  label:
-    fontFamily: "Alegreya, Georgia, serif"
-    fontSize: "0.6875rem"
-    fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "0.16em"
-    textTransform: uppercase
-  hand:
-    fontFamily: "Caveat, cursive"
-    fontSize: "1.5rem"
-    fontWeight: 400
-    lineHeight: 1.2
 rounded:
-  plate: "0.75rem"
-  control: "0.75rem"
-  sheet-top: "1rem (rounded-t-2xl bottom sheets; right/left panels 1rem on the leading edge)"
+  control: "0.375rem"
+  plate: "0.625rem"
+  sheet: "0.875rem"
   chip: "9999px"
-  icon-button: "0.75rem"
 spacing:
   base: "4px scale"
-  page-gutter: "24px (px-6)"
-  page-top: "32px phone / 48px desktop (py-8 md:py-12)"
-  card: "24–28px (p-6 md:p-7)"
-  section-gap: "32–40px (space-y-8/10)"
-  touch-min: "44px phone (h-11), 36px desktop density (md:h-9)"
+  page-gutter: "20–40px (px-5, sm:px-6, lg:px-10)"
+  content-max: "64rem (app), 72rem (marketing)"
+  plate-pad: "var(--surface-pad), 24px comfortable / 16px compact"
+  section-gap: "3–6rem"
 components:
-  page-header:
-    runningHead: "text-running-head, muted, ruled hairline below; hand-set date right"
-    title: "serif 3xl/4xl bold + gold italic accent word (4xl/5xl)"
-  tab-bar:
-    backgroundColor: "{colors.ledger-paper} at 90% + backdrop blur"
-    border: "1px top {colors.hairline}"
-    items: "Today · Entries · Insights · More; 56px targets; gold tick + tracked caps label; hidden on the editor route and while gated"
-  button-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "ledger-paper"
-    rounded: "{rounded.control}"
-    height: "40px (44px for thumb CTAs on phones)"
-    font: "Alegreya, 0.75rem, 500, 0.2em uppercase"
-  icon-button:
-    size: "44px phone → 36px md+ (cva primitive, aria-label REQUIRED)"
-  sheet:
-    variants: "auto (bottom sheet phone → right panel md+), bottom, top, left, right"
-    surface: "{colors.ledger-paper}, 1px hairline, blurred veil, 200ms in / 150ms out expo-out"
-  dialog:
-    variants: "centered card sm/md/lg; shadow allowed (overlay elevation)"
-  select:
-    impl: "tokenized native <select> + chevron — the ONE select pattern"
-  card:
-    backgroundColor: "{colors.ledger-paper}"
-    textColor: "{colors.ink}"
+  plate:
+    background: "{colors.daylight-surface} / {colors.midnight-surface}"
+    border: "1px {colors.night-border}"
     rounded: "{rounded.plate}"
-    border: "1px {colors.hairline}"
-    shadow: "none at rest (flat-card rule)"
-  input:
-    height: "44px (h-11)"
-    backgroundColor: "card"
-    textColor: "{colors.ink}"
+    shadow: "none at rest"
+  button-primary:
+    background: "{colors.indigo-ink} / {colors.moon-ivory}"
+    text: "{colors.daylight-ground} / {colors.midnight-ground}"
+    height: "40px (44px thumb CTAs)"
     rounded: "{rounded.control}"
-    border: "1px {colors.hairline}"
-    focus: "2px gold ring (--ring)"
+  input:
+    height: "44px"
+    background: "transparent"
+    border: "1px"
+    focus: "2px accent ring"
+  readout:
+    role: "timestamps, counts, dates, plotted values; tabular numerals"
+  meridian:
+    role: "1px vertical rule with tick marks; timeline and margin guide"
 ---
 
-# Design System: The Field Ledger (app surface — as built)
+# Design System: Meridian
 
 ## Overview
 
-**Creative North Star: "The Field Ledger, kept as a diary."**
+**Creative North Star: "A private observatory for the days of your life."**
 
-Two surfaces share one world. The **app** (app.withink.me) is the *inside* of the private notebook — ledger-ruled pages, iron-gall ink, a gold tick marking the open folio. The **marketing site** (withink.me) is the *cover* — manila kraft desk, printed promises. This section documents the **app surface as actually shipped** (Phases 1–4 mobile-first redesign); the docs-surface section follows below, unchanged.
+Withink is a zero-knowledge diary. Its interface is an instrument for keeping a
+daily record: deep indigo night, porcelain daylight, moon-ivory ink, one
+star-gold accent, and aurora cyan reserved for measurement. Structure is drawn,
+not decorated — hairline rules, tick marks, tabular numerals, plotted traces.
+There is no paper, no grain, no notebook, no handwriting, and no card-grid
+dashboard.
 
-The app is phone-first: a bottom tab bar (Today · Entries · Insights · More) owns navigation on phones; the numbered folio rail owns desktop. The editor route is fullscreen and chrome-free. Baseline viewport 375×812.
+The world replaces the Field Ledger entirely. Product truth, encryption, API
+contracts, autosave and data are unchanged.
 
-## Colors (as shipped in `apps/app/src/app/globals.css`)
+## Colour
 
-A warm, low-chroma archival band in OKLCH. Never pure white, pure black, or saturated blue.
+Two grounds, one ink, one accent. Mood is the only place where colour widens
+into a scale (ember → slate → neutral → aurora → gold).
 
-### Light — the desk at day
-- **Background / Manila** (`oklch(0.925 0.022 82)`) · **Card / Ledger Paper** (`oklch(0.972 0.013 85)`) · **Foreground / Ink** (`oklch(0.24 0.028 48)`) · **Muted / Ink Fade** (`oklch(0.47 0.02 52)`) · **Border / Hairline** (`oklch(0.84 0.018 79)`) · **Secondary / Desk Sand** (`oklch(0.948 0.017 84)`).
+### Daylight
+- Ground `oklch(0.972 0.006 250)` (cool porcelain), surface `oklch(0.995 0.002 250)`.
+- Ink `oklch(0.215 0.031 268)`; muted `oklch(0.455 0.022 260)`; border `oklch(0.895 0.008 255)`.
+- Accent `oklch(0.46 0.1 78)` (deep bronze-gold) — ≥4.5:1 on the ground.
+- Data `oklch(0.45 0.085 210)`, success `oklch(0.46 0.09 155)`, danger `oklch(0.52 0.16 27)`.
 
-### The One Accent — hardened for WCAG
-- **Light** `--accent`/`--ring`: `oklch(0.5 0.105 75)` — deep antique gold, ≥4.5:1 on manila (measured 4.90:1). Both surfaces use this hardened gold (the old pale marketing gold `oklch(0.70 0.10 75)` failed text contrast at ~2.2:1 and was retired from `apps/docs`).
-- **Dark** `--accent`/`--ring`: `oklch(0.74 0.11 75)` — night gold (7.58:1 on umber).
-- **Destructive / Vermilion**: light `oklch(0.5 0.15 30)`; dark `oklch(0.66 0.13 30)` (4.76:1 vs dark card). Danger only — no decorative stamps.
+### Midnight
+- Ground `oklch(0.155 0.028 268)`, surface `oklch(0.198 0.028 268)`.
+- Ink `oklch(0.945 0.012 88)`; muted `oklch(0.7 0.02 258)`; border `oklch(0.305 0.024 268)`.
+- Accent `oklch(0.835 0.115 84)` (star gold) — high contrast on the ground.
+- Data `oklch(0.78 0.09 195)`, success `oklch(0.78 0.09 155)`, danger `oklch(0.68 0.15 28)`.
 
-### Moods — one warm gold ramp
-`--mood-angry` umber (`oklch(0.36 0.07 55)`) → `--mood-sad` → `--mood-neutral` → `--mood-happy` → `--mood-radiant` old-paper gold (`oklch(0.7 0.1 75)`). Lucide icons, never emoji. The ramp is gold-family only (One Accent Rule).
+### Skies (palettes)
+Midnight (default), Aurora (teal/sage), Ember (warm charcoal/amber), Lunar
+(graphite/pale blue), Dusk (plum/rose, Pro). Each has a full light and dark
+variant and is carried by `[data-palette]`.
 
-### Named Rules
-**The One Accent Rule.** Gold is the only accent; success is gold; moods are a gold ramp.
-**The Low-Strain Rule.** Warm archival band; no pure white/black/saturated blue.
-**The WCAG-Hardened Rule.** Accent text and focus rings are token-tuned to ≥4.5:1 (text) / ≥3:1 (non-text) in BOTH themes. Never bypass tokens for UI colors. Sanctioned exceptions: the settings theme swatches (they must show the *other* theme's fixed colors) and brand logos.
-
-## Typography
-
-**One family, two voices:** Alegreya carries everything printed (the `--font-sans`, `--font-serif`, and `--font-mono` roles all map to Alegreya — no third voice anywhere). Caveat is the hand, for margin notes and captions only (`text-hand`, 24px).
-
-### Hierarchy (as shipped in `packages/tokens/theme.css`)
-- **Display scale** `text-display/hero/h1/h2/h3` — fluid `clamp()` curves that hit the exact desktop px at ≥1024px (h1 = 36px at 1440) and scale down gracefully to 375px (h3 ≈ 20.8px).
-- **Fixed steps** `text-title/subtitle/body-large/body/body-small/caption/label/helper` — rem-fixed; 16px floor on inputs (iOS Safari zoom).
-- **Running head** `text-running-head` — serif 11px / weight 500 / 0.16em / uppercase. THE eyebrow voice: page headers, card eyebrows, tab labels, folio numerals' neighbors. Never hand-roll `text-[11px] tracking-[…]` eyebrows again.
-- **Hand** `text-hand` — Caveat 24px; dates in the editor header, margin notes, sheet captions.
-
-### Named Rules
-**The Two-Voice Rule.** Alegreya prints, Caveat annotates; the hand never sets headings or body.
-**The One-Weight Rule.** Headings ≤ 700; hierarchy via size, spacing, voice contrast.
-
-## Layout & Navigation
-
-4px base. Page rhythm: `px-6` gutters, `py-8 md:py-12`, `space-y-8` sections; `max-w-5xl` content (editor column `max-w-3xl`). Cards `p-6 md:p-7`.
-
-- **Phones (<md):** bottom tab bar (`z-[60]`, 56px targets, `pb-[env(safe-area-inset-bottom)]`, backdrop-blurred card) — Today · Entries · Insights · More. More opens the bottom Sheet (folio-numbered rows + theme + account). Content reserves tab-bar clearance.
-- **Desktop (md+):** the numbered folio rail (01 Today … 07 Feedback), 264↔76px collapse, untouched.
-- **Editor route** (`/entries/[date]`): fullscreen — no masthead, no tab bar, one scroll container (`#main-content`), one owner of fixed overlays.
-- **Z-index contract** (documented in `globals.css`): content 0 < sticky 20 < rail 30 < editor overlays 40–50 < nav chrome (tab bar/sheet/dialog) 60 < gates 9999. Nothing outside the tiers.
-
-### Named Rules
-**The Thumb-First Rule.** Primary actions ≥44px on phones and in the bottom half; the editor toolbar is the documented 40px exception (dense writing surface).
-**The Safe-Area Rule.** Fixed chrome respects `env(safe-area-inset-*)`; `viewportFit: cover` is on.
-
-## Elevation & Motion
-
-**Flat-Card Rule:** cards rest on hairlines; `shadow-sm` only for interactive lift; overlays may carry `shadow-lg/2xl` + backdrop blur.
-**Motion:** `motion` only (never framer-motion/GSAP). 100–250ms, expo-out; overlay system 200ms in / 150ms out driven by Radix `[data-state]`. Every animation lives inside `prefers-reduced-motion: no-preference`; reduced-motion users get instant swaps and correct static positioning.
-
-## Components (as shipped in `packages/ui` + app)
-
-- **PageHeader** — `runningHead` + hand date ruled above serif title + gold italic accent; optional `note`, `description`, `action`, viewer-local `today`. Used on EVERY page (insights included). Skeletons mirror it (`PageLoadingHeader`).
-- **TabBar + More sheet** — phone navigation; Radix Sheet trigger (focus restores to the More trigger on close).
-- **Sheet** (`side: auto|bottom|top|left|right`) — auto = bottom sheet on phones → right panel md+. **Dialog** — centered, sm/md/lg. **Popover** — non-modal anchored. Radix owns focus trap/Escape; the overlay motion system owns movement.
-- **IconButton** — cva 44px phone → 36px md+; `aria-label` REQUIRED (enforced in types). The only icon-button pattern.
-- **Select** — tokenized native `<select>` + chevron; the one select pattern app-wide.
-- **Button** — default/secondary/outline/ghost/destructive; `h-10`; thumb CTAs `h-11 w-full sm:w-fit`. (The legacy `size="icon"` survives only inside the editor toolbar's documented h-10 exception.)
-- **Card / Input / Textarea / Skeleton / ConfirmDialog / GateLayout** — flat hairline cards; 44px inputs; skeletons per route that mirror real layouts; one destructive-confirm convention (visible ⋮/icon trigger → shared ConfirmDialog); gates share GateLayout at z-9999.
-
-## App Do's and Don'ts
-
-### Do:
-- **Do** use `text-running-head` for every eyebrow; `PageHeader` for every page top; `IconButton` for every icon-only control.
-- **Do** keep phones first: 44px targets, thumb-zone CTAs, safe-area insets, single column at 375.
-- **Do** keep gold ≤5% of any screen and honor the hardened token values.
-- **Do** keep the editor chrome-free and autosave quiet (inline save state, never a modal).
-
-### Don't:
-- **Don't** hand-roll overlays, selects, eyebrows, or icon buttons — the primitives above are the system.
-- **Don't** invent z-index values outside the contract tiers.
-- **Don't** use hover as the only affordance (touch has no hover); no hover-reveal anything.
-- **Don't** use emoji for moods; lucide only.
-
----
-
-# Design System: The Field Ledger, kept as a diary (docs surface)
-
-## Overview
-
-**Creative North Star: "The Field Ledger, kept as a diary"**
-
-Withink's marketing surface (withink.me) is a warm field notebook for a life. The message is simple and human: **your ordinary days are worth keeping**. The visitor is a writer, not a collector; the diary is private, encrypted, and kept for a lifetime.
-
-The visual language is printed and archival, softened for warmth and for consistency with the app: **manila kraft ground, iron-gall sepia ink, and a single warm old-paper gold accent** (`#C39553` — the color of aged paper in lamplight). Corners are rounded to match the app (`0.75rem`). Hairline borders over soft shadows. No framed plates in the hero — the words sit directly on the desk.
-
-Exactly **two type voices**:
-- **Alegreya** (serif) carries everything printed — headlines, prose, card titles, labels, and controls. Uppercase tracked for label moments.
-- **Caveat** (hand) is used only for field-note annotations — a hero note, a keepsake caption, a lightbox caption.
-
-No mono, no third voice. Motion is quick (100–250ms) and settles like an ink stamp.
-
-## Colors
-
-A warm, low-chroma archival band in OKLCH. Both themes avoid pure white, pure black, and saturated blue.
-
-### Light — the desk at day
-- **Manila** (`oklch(0.925 0.022 82)`): the ground. Base for `--background`.
-- **Ledger Paper** (`oklch(0.972 0.013 85)`): card surfaces. Base for `--card`.
-- **Ink** (`oklch(0.24 0.028 48)`): iron-gall sepia-black. Primary text and primary button fill.
-- **Ink Fade** (`oklch(0.47 0.02 52)`): secondary text, captions.
-- **Hairline** (`oklch(0.84 0.018 79)`): borders and rules.
-- **Desk Sand** (`oklch(0.948 0.017 84)`): secondary fills and hover fills.
-
-### The One Accent
-- **Old Paper Gold** (`oklch(0.70 0.10 75)` ≈ `#C39553`): the single accent — text selection, icon tints, focus rings, hover-border warmth, the "Saved" dot, progress, success states. ≤5% of any screen. (Docs-site decorative value; the app hardens this token for text contrast — see the app surface above.)
-
-### Dark — the desk after dusk
-- **Umber** (`oklch(0.21 0.018 70)`): the ground. **Parchment** (`oklch(0.92 0.015 80)`): text (inverts the primary: parchment fill, umber text). **Night Gold** (`oklch(0.74 0.11 75)`): the accent, brightened to read on umber. **Night Hairline** (`oklch(0.34 0.016 70)`): borders.
-- **Vermilion** (`--destructive` only): a rare, warm danger color. No decorative stamps.
-
-### Named Rules
-**The One Accent Rule.** Old paper gold is the only accent. No moss, no green, no neon. Success is gold.
-
-**The Low-Strain Rule.** All surfaces and text sit in the warm, low-chroma archival band. Never pure white, pure black, or saturated blue.
+### Accents
+Star Gold (free), Azure, Sage, Ember, Rose, Violet, Custom hue (Pro). Carried
+by `[data-accent]`; gold always wins over a sky's own accent when selected.
+Every accent pair is contrast-checked in both modes.
 
 ## Typography
 
-**Printed serif:** Alegreya (Georgia, serif fallback) — headlines, prose, card titles, labels, buttons.
-**Field hand:** Caveat (cursive fallback) — annotations only.
+Three voices, three jobs:
 
-### Hierarchy
-- **Display** (Alegreya 700, `3.75rem` / 60px, lh 1.15, ls `-0.02em`): the hero's one-line promise.
-- **Headline** (Alegreya 600, `1.875rem` / 30px, lh 1.3): section headings.
-- **Title** (Alegreya 700, `1.25rem` / 20px): card and page titles.
-- **Body** (Alegreya 400, `1rem`, lh 1.625): prose.
-- **Label** (Alegreya 500, `0.6875rem` / 11px, ls `0.16em`, uppercase): headers, labels, button text.
-- **Hand** (Caveat 400, `1.5rem` / 24px): the hero field note, keepsake captions.
+- **Literata** — display, page titles, and the journal itself. Warm, sturdy,
+  screen-cut. Tight tracking at display sizes (-0.02 to -0.03em). One italic
+  accent word per title at most.
+- **Schibsted Grotesk** — interface: navigation, labels, forms, controls.
+- **Spline Sans Mono** — instrument readouts: dates, counts, timestamps,
+  plotted values. Tabular numerals, 0.08em tracking, uppercase.
 
-### Named Rules
-**The Two-Voice Rule.** Exactly two families: Alegreya for all printed text, Caveat for annotations. Never a third; the hand never sets a heading or body.
+Selectable journal faces (Pro): Spectral, Source Serif 4, Schibsted, Spline.
+Selectable interface faces (Pro): Literata, Spline. Typography is orthogonal to
+colour: any face can sit on any sky.
 
-**The One-Weight Rule.** Headings never exceed weight 700; hierarchy is carried by size, spacing, and voice contrast.
+Scale: `text-display`, `text-hero`, `text-h1`, `text-h2`, `text-h3`,
+`text-title`, `text-subtitle`, `text-body`, `text-body-small`, `text-caption`,
+`text-label`, `text-helper`, `text-readout`, `text-journal`.
+
+Rules: no kicker above a heading; metadata goes after the title, below a rule.
+Body measure 62–72ch. Numbers are tabular.
 
 ## Layout
 
-A calm system on a 4px base. Content sits centered in `max-w-5xl` with `px-6` and `py-20 md:py-24` rhythm. The hero is words on the open desk — no framed plate — at `max-w-3xl`, generous top padding. Sections separate on `1px` hairline `border-t`s; the privacy band is a full-bleed `secondary`-tinted band. Whitespace is designed, never filled.
+- **Meridian**: a 1px vertical hairline with tick marks. It rules the desktop
+  register margin, entry timelines, and the margin of instrument blocks.
+- **Instrument header**: title first, hairline, then a readout line
+  (date / section / count).
+- **Observation plate**: a flat surface on a 1px hairline. `rounded-lg`, no
+  shadow at rest, never nested.
+- **Stat readout**: a small mono label above a large tabular number. No
+  hero-metric card wall.
+- **Grid field**: `.observation-field` (app) and `.almanac-field` (docs) are
+  structure, not texture; used behind hero and empty states.
+- **Dock**: phones use a five-slot bottom dock (Today, Entries, lifted Write,
+  Insights, More); desktops use the editorial register margin.
+- **Register**: the desktop navigation is the page's margin, not a panel.
+  232px expanded / 64px collapsed, hung on the page's own paper and separated
+  from the journal by one right hairline — no card, no inset box, no shadow.
+  Brand and date readout share the content column's 40px top baseline;
+  destinations are numbered like a contents page (01–07), with Settings and
+  Feedback quiet in a ruled footer. The current destination is full-strength
+  ink with a gold hairline beneath its label and a gold index — no tick, fill
+  or pill. Collapsed becomes a 64px instrument strip of icons with the same
+  gold rule. The preference is a server-read cookie (`withink_rail`), so the
+  first paint has the right width and the skeleton mirrors it exactly.
 
-## Elevation & Depth
+## Motion
 
-**Border-first, shadow-seldom.** Cards rest flat on a hairline; elevation is earned.
-- **At rest:** `border` only, or a whisper `shadow-sm`.
-- **Interactive hover:** a card lifts — `hover:scale(1.005)` + `hover:shadow-md`, border warming toward gold.
-- **Overlays only:** the lightbox carries `shadow-2xl` and `backdrop-blur`.
-- **Hero:** no card, no shadow — the lamplight wash and ruled desk sit behind the type.
+One authored moment per screen: the meridian draws down and plotted nodes
+settle in (`.meridian-draw`, `.settle-in`). UI motion uses one token scale —
+`--motion-instant` 90ms (press/hover), `--motion-fast` 140ms (exits/toggles),
+`--motion-base` 200ms (entering surfaces), `--motion-slow` 300ms (page settle
+only) — with `--ease-standard` for enter/move and `--ease-exit` for leave.
+Transform/opacity only; no springs or overshoot. The JS presets live in
+`apps/app/src/lib/motion.ts`.
 
-### Named Rules
-**The Flat-Card Rule.** Static cards rest on their hairline; shadows are earned by interaction or overlays.
-**The 250ms Rule.** Color/theme transitions run at `250ms` with standard easing; nothing exceeds 300ms.
+Route transitions are one system, not per-page classes: `RouteTransition`
+(`features/app-shell/components/route-transition.tsx`) replays a single 200ms
+fade-and-rise (6px, `--ease-standard`) on `[data-slot=route-canvas]` when the
+pathname changes, before paint, without remounting server children. The
+fullscreen editor swap is intentionally immediate because it owns a fixed
+chrome layer and a per-date instance; returning from it settles like any other
+destination. Tooltips, menus and the account popover share `.surface-in`
+(140ms). The base layer's catch-all colour transition is limited to interactive
+elements at `--motion-fast`, so layout containers never cross-fade under a
+route swap.
 
-## Shapes
+Reduced motion is a first-class preference (`[data-reduce-motion="true"]`) and
+also follows the device; it disables overlay animations outright rather than
+playing a 0.001ms frame, and the route boundary reads both the attribute and
+the media query synchronously so a flip before navigation is honoured.
 
-A soft, app-consistent form language.
-- **Cards, plates, buttons, inputs:** rounded at `0.75rem` — matching the app.
-- **Chips and tags:** fully rounded.
-- **Circular affordances only:** the lock seal, status dots, icon buttons.
-- **Rules:** hairline `border-t` section separators; a `2px` gradient hairline along the editor card's top edge.
+## Personalization
 
-### Named Rules
-**The App-Match Rule.** Corner language matches the app's `0.75rem` system. No sharp plates, no pills for controls; a circle only for a genuinely circular object.
+A core product capability, persisted in localStorage and applied before first
+paint:
 
-## Components
+- Light / dark / system.
+- Five skies with live day/night previews.
+- Accent presets plus a custom hue (OKLCH hue rotation, contrast-safe).
+- Separate journal and interface typography.
+- Interface size (87.5–112.5%), entry size, line height, reading width.
+- Comfortable / compact density, reduced motion, reset.
+- Plan gating is preserved (Plus/Pro); existing selections grandfather.
 
-### Cards
-- **Shape:** `0.75rem` radius, `1px` hairline, `p-6 md:p-7`.
-- **Hover:** borders warm toward gold; cards lift to `shadow-md`.
+## Surfaces
 
-### Buttons
-- **Shape:** `0.75rem` radius, `h-10`, `px-4`; Alegreya uppercase tracked label.
-- **Primary:** ink fill, manila text. One primary per section.
-- **Outline:** transparent, hairline stroke.
-- **Focus:** `2px` gold ring; disabled `opacity-50`; active press `scale 0.98`.
+- **Marketing** (`withink.me`): six-section editorial landing — split hero with
+  a year plot, observation plate, product vignettes, privacy instrumentation,
+  export file layout, plans. Real pricing and entitlements only. No fabricated
+  testimonials.
+- **Auth**: split editorial panel (wordmark, reading line, sky plot, encryption
+  readouts) + a single form plate. No overflow clipping.
+- **App**: editorial register / bottom dock, instrument headers, today's observation,
+  entry timeline, flashbacks as the same sky returning, insights as plotted
+  traces, settings as grouped sections with a live appearance gallery.
+- **Editor**: a plain observation page at the user's reading width; quiet top
+  row (date, save dot, word count, focus); minimal floating toolbar with an
+  overflow menu; focus mode; tested writing stats.
+- **Mobile (Expo)**: same skies, tokens and typography through
+  `@withink/tokens/native`.
 
-### Inputs
-Translucent desk-sand fill, `1px` hairline, `0.75rem` radius, `text-sm`, `2px` gold focus ring.
+## Accessibility
 
-### Navbar
-The wordmark, the theme toggle, and one short primary button — **"Sign In"** when signed out, **"Open"** when signed in. No other links; the full "Open Your Diary" action lives in the hero and the closing CTA.
+WCAG 2.2 AA intent throughout: 4.5:1 body text in both modes, visible focus
+rings, 44px phone targets, labelled icon buttons, status messages announced,
+no colour-only selection (checkmarks), reduced-motion support, keyboard-operable
+menus and sheets, and no hover-only affordances.
 
-### The diary apparatus (the demos)
-- **Today's page** — the editor + mood selector (lucide icons; never emoji). Status reads **"Saving… / Saved"**. Prompt: **"How are you feeling today?"**
-- **Diary Lock** — the PIN pad (the product's real feature name). Reads **"Enter your PIN"**.
-- **This date, one year past** — the flashback page with a reflection note.
-- **Memory pages** — the media library as pinned keepsakes with hand-written captions.
-- **Export anytime** — the ZIP export.
-- **Your year at a glance** — a compact writing calendar (cells scale `clamp(1.5rem, 7vw, 2.5rem)` so they never overflow on narrow phones) and mood distribution.
+## Do not
 
-## Do's and Don'ts
+- Reintroduce manila, ledger paper, notebook motifs, hand lettering or grain.
+- Put an eyebrow above a heading.
+- Use gradient text, decorative glass, coloured left borders, hard offset
+  shadows, or icon+heading+text card grids as page structure.
+- Hardcode colours; every surface reads the semantic tokens.
+- Change encryption, key derivation, API contracts, schema, autosave or data
+  paths.
 
-### Do:
-- **Do** keep every surface in the warm manila/umber band — no pure white, pure black, or saturated blue.
-- **Do** use exactly two type voices: Alegreya for all printed text, Caveat for field notes.
-- **Do** match the app's rounded corners and hairline-over-shadow elevation.
-- **Do** keep the hero a framed-plate-free statement of words on the desk.
-- **Do** reserve old paper gold for ≤5% of any screen and keep the nav to wordmark + theme toggle + one short primary button ("Sign In" / "Open").
-- **Do** keep motion fast (100–250ms) and use it to communicate state.
+## Files
 
-### Don't:
-- **Don't** add a second accent, moss/green, neon, or any third typeface (no mono).
-- **Don't** use cabinet/collection vocabulary — this is a diary.
-- **Don't** set the hand font for headings or body.
-- **Don't** use emoji for mood — lucide icons only.
-- **Don't** float static cards with heavy shadows, use sharp corners, or crowd the nav with account links.
-- **Don't** exceed 300ms on any animation or apply it where reduced motion is preferred.
+- Tokens and themes: `packages/tokens/theme.css`, `packages/tokens/src/native.ts`
+- App global styles: `apps/app/src/app/globals.css`
+- Docs global styles: `apps/docs/src/app/globals.css`
+- Appearance store: `apps/app/src/features/settings/appearance/`
+- Shell: `apps/app/src/features/app-shell/components/`

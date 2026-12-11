@@ -1,1246 +1,638 @@
-"use client";
-
-import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
-  Angry,
-  Archive,
-  BarChart2,
-  Bold,
-  Check,
-  ChevronRight,
-  Delete,
+  ArrowRight,
+  ArrowUpRight,
+  Code2,
+  CloudOff,
   Download,
-  EyeOff,
-  Feather,
-  Flame,
-  Frown,
-  Image as ImageIcon,
-  Italic,
-  Key,
-  List,
-  Loader2,
+  KeyRound,
   Lock,
-  Maximize2,
-  Meh,
-  Quote as QuoteIcon,
-  Shield,
-  Smile,
-  SmilePlus,
-  Sparkles,
-  TrendingUp,
-  Unlock,
+  NotebookPen,
+  Smartphone,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { Button } from "@withink/ui/button";
-import { ThemeToggle } from "@withink/ui/theme-toggle";
 
-import { DayVignetteDialog } from "@/components/day-vignette-dialog";
-import { KeepsakeLightbox } from "@/components/keepsake-lightbox";
+import { StarGlyph } from "@/components/brand-mark";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import {
+  EntryVignette,
+  FlashbackVignette,
+  InsightsVignette,
+  SearchVignette,
+} from "@/components/vignettes/capability-vignettes";
+import { ObservationPlate } from "@/components/vignettes/observation-plate";
+import { buildDemoYear } from "@/components/vignettes/sample-year";
+import { YearPlot } from "@/components/vignettes/year-plot";
 
 interface LandingPageContentProps {
   APP_URL: string;
   hasSession?: boolean;
 }
 
+const MOOD_ROWS = [
+  { level: 5, label: "Radiant", swatch: "bg-mood-5", note: "Days that lift you" },
+  { level: 4, label: "Good", swatch: "bg-mood-4", note: "Warm and steady" },
+  { level: 3, label: "Even", swatch: "bg-mood-3", note: "Ordinary, on purpose" },
+  { level: 2, label: "Quiet", swatch: "bg-mood-2", note: "Grey, but still yours" },
+  { level: 1, label: "Low", swatch: "bg-mood-1", note: "Written, not carried" },
+];
+
+const PRIVACY_STEPS = [
+  {
+    key: "device",
+    label: "Your device",
+    detail:
+      "You type. The entry is encrypted here, in the browser, before it is ever sent.",
+  },
+  {
+    key: "key",
+    label: "Your key",
+    detail:
+      "A key derived from your Diary Password seals the text. It stays on your device.",
+  },
+  {
+    key: "ciphertext",
+    label: "Ciphertext",
+    detail:
+      "Only scrambled bytes leave. The same word never encrypts the same way twice.",
+  },
+  {
+    key: "server",
+    label: "withink server",
+    detail:
+      "We store and sync the ciphertext. With no key, there is nothing here to read.",
+  },
+];
+
+/** A hairline meridian with tick marks — the page's margin guide. */
+function MarginMeridian() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 hidden sm:block md:left-6">
+      <div className="meridian-rule h-full w-px" />
+      <div className="absolute inset-y-0 -left-1 flex flex-col justify-between">
+        {Array.from({ length: 9 }).map((_, index) => (
+          <span key={index} className="bg-tick h-px w-2" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LandingPageContent({
   APP_URL,
   hasSession = false,
 }: LandingPageContentProps) {
-  const prefersReduced = useReducedMotion();
-
-  // --- Tile 1: Live Editor & Mood Selector State ---
-  const [selectedMood, setSelectedMood] = React.useState<number>(4); // Default Happy
-  const [editorText, setEditorText] = React.useState<string>(
-    "Had a great conversation with an old friend. It's nice to reconnect and share laughs. Feeling peaceful tonight.",
-  );
-  const [isSaving, setIsSaving] = React.useState<boolean>(false);
-
-  const moodData = [
-    {
-      level: 1,
-      label: "Angry",
-      Icon: Angry,
-      colorClass: "mood-angry",
-      bgClass: "bg-mood-1-bg border-mood-1-border text-mood-1",
-      glowColor: "rgba(154, 36, 54, 0.08)",
-      text: "Frustrated by the delays, but writing it down helps clear my head. Tomorrow is a new start to rebuild focus.",
-    },
-    {
-      level: 2,
-      label: "Sad",
-      Icon: Frown,
-      colorClass: "mood-sad",
-      bgClass: "bg-mood-2-bg border-mood-2-border text-mood-2",
-      glowColor: "rgba(156, 110, 42, 0.08)",
-      text: "Feeling a bit tired and low energy today. Sometimes it's okay to just rest and let the thoughts pass without pressure.",
-    },
-    {
-      level: 3,
-      label: "Neutral",
-      Icon: Meh,
-      colorClass: "mood-neutral",
-      bgClass: "bg-mood-3-bg border-mood-3-border text-mood-3",
-      glowColor: "rgba(100, 116, 139, 0.08)",
-      text: "A standard, quiet day. Did some reading, worked on the project, and drank hot coffee. Moving at a steady pace.",
-    },
-    {
-      level: 4,
-      label: "Happy",
-      Icon: Smile,
-      colorClass: "mood-happy",
-      bgClass: "bg-mood-4-bg border-mood-4-border text-mood-4",
-      glowColor: "rgba(34, 197, 94, 0.08)",
-      text: "Had a great conversation with an old friend. It's nice to reconnect and share laughs. Feeling peaceful tonight.",
-    },
-    {
-      level: 5,
-      label: "Radiant",
-      Icon: SmilePlus,
-      colorClass: "mood-radiant",
-      bgClass: "bg-mood-5-bg border-mood-5-border text-mood-5",
-      glowColor: "rgba(220, 175, 40, 0.08)",
-      text: "Everything clicked today. Walking through the forest path felt so inspiring. I feel incredibly grateful for these quiet moments.",
-    },
-  ];
-
-  const handleMoodSelect = (level: number) => {
-    const matched = moodData.find((m) => m.level === level);
-    if (!matched) return;
-    setSelectedMood(level);
-    setIsSaving(true);
-    // Simulate typewriter / update
-    setEditorText(matched.text);
-    setTimeout(() => {
-      setIsSaving(false);
-    }, 800);
-  };
-
-  // --- Tile 2: Security PIN Pad State ---
-  const [pinDigits, setPinDigits] = React.useState<string[]>([]);
-  const [isPinUnlocked, setIsPinUnlocked] = React.useState<boolean>(false);
-  const [pinError, setPinError] = React.useState<boolean>(false);
-  const correctPin = "1234";
-
-  const handlePinPress = (digit: string) => {
-    if (isPinUnlocked || pinDigits.length >= 4) return;
-    const newDigits = [...pinDigits, digit];
-    setPinDigits(newDigits);
-
-    if (newDigits.length === 4) {
-      const pinStr = newDigits.join("");
-      if (pinStr === correctPin) {
-        setTimeout(() => {
-          setIsPinUnlocked(true);
-        }, 300);
-      } else {
-        setTimeout(() => {
-          setPinError(true);
-          // Shake and reset after delay
-          setTimeout(() => {
-            setPinError(false);
-            setPinDigits([]);
-          }, 650);
-        }, 200);
-      }
-    }
-  };
-
-  const handlePinClear = () => {
-    setPinDigits([]);
-    setIsPinUnlocked(false);
-    setPinError(false);
-  };
-
-  const handlePinBackspace = () => {
-    if (isPinUnlocked) return;
-    setPinDigits((prev) => prev.slice(0, -1));
-  };
-
-  // --- Tile 3: Flashbacks Reflect Input ---
-  const [flashbackReflection, setFlashbackReflection] =
-    React.useState<string>("");
-  const [isReflectionSaved, setIsReflectionSaved] =
-    React.useState<boolean>(false);
-
-  const handleFlashbackSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!flashbackReflection.trim()) return;
-    setIsReflectionSaved(true);
-  };
-
-  // --- Tile 4: Polaroid Lightbox State ---
-  const [lightboxIndex, setLightboxIndex] = React.useState<number | null>(null);
-
-  // --- Tile 5: Writing calendar day vignette State ---
-  const [vignetteDay, setVignetteDay] = React.useState<number | null>(null);
-
-  const polaroids = [
-    {
-      src: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80",
-      caption: "Misty morning reflection and tea",
-      tilt: -6,
-    },
-    {
-      src: "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=600&q=80",
-      caption: "Rain hitting the study glass window",
-      tilt: 3,
-    },
-    {
-      src: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=600&q=80",
-      caption: "A quiet path in the redwoods",
-      tilt: -2,
-    },
-  ];
-
-  // --- Tile 5: Writing calendar day vignettes ---
-  type DayKey = "angry" | "sad" | "neutral" | "happy" | "radiant";
-
-  const dayVignettes: Record<
-    DayKey,
-    { title: string; quote: string; words: number }[]
-  > = {
-    angry: [
-      {
-        title: "The printer won, again",
-        quote:
-          "Forty minutes on that document, and the office printer jammed on the last page. I wrote it all out instead of saying it aloud. Lighter now.",
-        words: 190,
-      },
-      {
-        title: "Traffic and patience",
-        quote:
-          "Two hours crawling home. I counted the red lights to keep from counting the minutes. Tomorrow I'll leave earlier and breathe slower.",
-        words: 190,
-      },
-    ],
-    sad: [
-      {
-        title: "A quiet weight",
-        quote:
-          "Nothing went wrong today. It's just a low, grey kind of day. I let myself sit with it instead of chasing it away.",
-        words: 240,
-      },
-      {
-        title: "Missing someone",
-        quote:
-          "Saw their photo in my camera roll and the afternoon went still. I wrote them a letter I won't send. It helped.",
-        words: 240,
-      },
-    ],
-    neutral: [
-      {
-        title: "A steady day",
-        quote:
-          "Coffee, meetings, a walk around the block at three. Nothing remarkable — and that's quietly fine.",
-        words: 310,
-      },
-      {
-        title: "The in-between",
-        quote:
-          "Not a bad day, not a good one. Just a page with nothing urgent on it. These days count too.",
-        words: 310,
-      },
-    ],
-    happy: [
-      {
-        title: "Reconnecting",
-        quote:
-          "Had a great conversation with an old friend. It's nice to reconnect and share laughs. Feeling peaceful tonight.",
-        words: 420,
-      },
-      {
-        title: "Blue sky, finally",
-        quote:
-          "The rain stopped by lunch and the whole city seemed to exhale. Walked an extra mile for no reason at all.",
-        words: 420,
-      },
-    ],
-    radiant: [
-      {
-        title: "Sunrise at the peak",
-        quote:
-          "We watched the sunrise from the peak. The air was crisp, and the entire city below was silent. I want to remember this feeling of infinite possibility.",
-        words: 530,
-      },
-      {
-        title: "Everything clicked",
-        quote:
-          "Walking through the forest path felt so inspiring. I feel incredibly grateful for these quiet moments.",
-        words: 530,
-      },
-    ],
-  };
-
-  const moodByKey: Record<DayKey, (typeof moodData)[number]> = {
-    angry: moodData[0]!,
-    sad: moodData[1]!,
-    neutral: moodData[2]!,
-    happy: moodData[3]!,
-    radiant: moodData[4]!,
-  };
-
-  const dayMoodKeyFor = (idx: number): DayKey =>
-    idx % 6 === 0
-      ? "angry"
-      : idx % 5 === 0
-        ? "happy"
-        : idx % 3 === 0
-          ? "radiant"
-          : idx % 2 === 0
-            ? "neutral"
-            : "sad";
-
-  const dayVignetteFor = (dayVal: number) => {
-    const key = dayMoodKeyFor(dayVal + 4);
-    const pool = dayVignettes[key];
-    return { key, vignette: pool[(dayVal - 1) % pool.length]! };
-  };
-
-  // --- Tile 6: Export preview (illustrative, downloads nothing) ---
-  const [exportProgress, setExportProgress] = React.useState<boolean>(false);
-
-  const triggerExport = () => {
-    setExportProgress(true);
-    // This tile only illustrates how export looks; no file is produced here.
-    // Real exports live inside the diary after you sign up.
-    setTimeout(() => setExportProgress(false), 3200);
-  };
-
-  // Spring animations configs
-  const springTransition = { type: "spring", stiffness: 260, damping: 22 };
-  const quickSpring = { type: "spring", stiffness: 320, damping: 22 };
-
-  const openVignette =
-    vignetteDay !== null ? dayVignetteFor(vignetteDay) : null;
-  const vignetteMood = openVignette ? moodByKey[openVignette.key] : null;
-
-  // Scroll animations variants
-  const fadeInVariants = {
-    hidden: { opacity: 0, y: prefersReduced ? 0 : 18 },
-    visible: (custom: number = 0) => ({
-      opacity: 1,
-      y: 0,
-      transition: {
-        type: "spring",
-        stiffness: 90,
-        damping: 18,
-        delay: custom * 0.08,
-      },
-    }),
-  };
+  const ctaHref = hasSession ? APP_URL : `${APP_URL}/register`;
+  const year = buildDemoYear();
 
   return (
-    <div className="bg-background selection:bg-accent selection:text-accent-foreground relative flex min-h-screen flex-1 flex-col overflow-hidden">
-      {/* Navbar */}
-      <header className="border-border/70 bg-background/85 sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link
-            href="/"
-            className="text-foreground focus-visible:ring-ring rounded p-0.5 font-serif text-2xl font-bold tracking-tight select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-          >
-            withink.
-          </Link>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <ThemeToggle />
-            {hasSession ? (
-              <Button
-                variant="default"
-                asChild
-                className="focus-visible:ring-ring h-11 rounded-xl px-4 font-serif text-xs font-medium tracking-[0.2em] uppercase shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none md:h-10"
-              >
-                <a href={APP_URL}>Open</a>
-              </Button>
-            ) : (
-              <Button
-                variant="default"
-                asChild
-                className="focus-visible:ring-ring h-11 rounded-xl px-4 font-serif text-xs font-medium tracking-[0.2em] uppercase shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none md:h-10"
-              >
-                <a href={`${APP_URL}/login`}>Sign In</a>
-              </Button>
-            )}
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader ctaHref={ctaHref} />
 
-      {/* Main Content */}
-      <main className="flex-1">
-        {/* Hero */}
-        <section className="relative flex min-h-[calc(100svh-4rem)] flex-col items-center justify-start px-6 pt-[14vh] pb-14 md:justify-center md:pt-0 md:pb-20">
+      <main id="content" tabIndex={-1} className="flex-1 focus:outline-none">
+        {/* ── Hero: the night sky, then the plate ─────────────────────────── */}
+        <section
+          aria-labelledby="hero-title"
+          className="relative overflow-hidden"
+        >
           <div
             aria-hidden="true"
-            className="ledger-rules pointer-events-none absolute inset-0"
+            className="almanac-field pointer-events-none absolute inset-0"
           />
-          <motion.div
-            initial={false}
-            animate="visible"
-            className="relative mx-auto flex w-full max-w-3xl flex-col items-center text-center"
-          >
-            <motion.h1
-              variants={fadeInVariants}
-              custom={0}
-              className="text-hero text-foreground md:text-display mx-auto max-w-xl font-serif tracking-tight text-balance"
-            >
-              Your ordinary days are{" "}
-              <em className="font-normal italic">worth keeping.</em>
-            </motion.h1>
+          <div
+            aria-hidden="true"
+            className="from-background pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t to-transparent"
+          />
+          <div className="relative mx-auto grid w-full max-w-6xl items-center gap-14 px-4 pt-16 pb-20 sm:px-6 md:pt-24 md:pb-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] lg:gap-16">
+            <div className="max-w-xl">
+              <h1 id="hero-title" className="text-display text-foreground">
+                Your days, kept like the{" "}
+                <em className="text-accent font-normal italic">night sky.</em>
+              </h1>
+              <p className="text-muted-foreground text-body-large mt-6 max-w-[46ch] text-pretty">
+                One entry a day — written on your device, encrypted before it
+                leaves, and yours to export whenever you like.
+              </p>
 
-            <motion.p
-              variants={fadeInVariants}
-              custom={1}
-              className="font-hand text-muted-foreground/75 mt-6 text-2xl"
-            >
-              the small days become the long story.
-            </motion.p>
-
-            <motion.p
-              variants={fadeInVariants}
-              custom={2}
-              className="text-muted-foreground/85 mx-auto mt-7 max-w-lg font-serif text-xl leading-relaxed text-pretty"
-            >
-              A private, encrypted journal — one page a day, saved offline and
-              exported anytime. Yours forever.
-            </motion.p>
-
-            <motion.div
-              variants={fadeInVariants}
-              custom={3}
-              className="mt-10 flex w-full flex-col items-center justify-center gap-3 sm:flex-row md:mt-12"
-            >
-              {hasSession ? (
+              <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Button
-                  size="lg"
                   asChild
-                  className="focus-visible:ring-ring w-full rounded-xl px-8 font-serif text-xs tracking-[0.2em] uppercase shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto"
-                >
-                  <a href={APP_URL}>Open Diary</a>
-                </Button>
-              ) : (
-                <Button
+                  className="bg-accent [color:var(--accent-foreground)] hover:opacity-90 h-12 px-6 text-body"
                   size="lg"
-                  asChild
-                  className="focus-visible:ring-ring w-full rounded-xl px-8 font-serif text-xs tracking-[0.2em] uppercase shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto"
                 >
-                  <a href={`${APP_URL}/register`}>Open Your Diary</a>
+                  <a href={ctaHref}>
+                    Open your journal
+                    <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                  </a>
                 </Button>
-              )}
-              <Button
-                size="lg"
-                variant="outline"
-                asChild
-                className="border-border/80 focus-visible:ring-ring w-full rounded-xl px-8 font-serif text-xs tracking-[0.2em] uppercase focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto"
-              >
-                <Link href="/privacy">Read Privacy Philosophy</Link>
-              </Button>
-            </motion.div>
-          </motion.div>
-        </section>
-
-        {/* The Method */}
-        <section className="border-border/70 mx-auto max-w-5xl border-t px-6 py-20 md:py-24">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.2 }}
-            className="space-y-14"
-          >
-            <motion.div
-              variants={fadeInVariants}
-              custom={0}
-              className="mx-auto max-w-2xl space-y-4 text-center"
-            >
-              <h2 className="text-h2 text-foreground font-serif">
-                Built for the quiet habit of showing up.
-              </h2>
-              <p className="text-subtitle text-muted-foreground/80 mx-auto max-w-lg">
-                withink. turns daily reflection into something you look forward
-                to — not another app you check off.
-              </p>
-            </motion.div>
-
-            <motion.div
-              variants={fadeInVariants}
-              custom={1}
-              className="grid gap-5 md:grid-cols-3"
-            >
-              <div className="border-border/80 bg-card hover:border-accent/50 rounded-xl border p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-                <div className="text-accent border-border/70 bg-secondary/40 mb-4 flex h-10 w-10 items-center justify-center rounded-xl border">
-                  <TrendingUp className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground font-serif text-xl font-bold">
-                  Your year, already written
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  Flip back through any month — a quiet streak, a year at a
-                  glance, and the moods you lived, all on one calm screen.
-                </p>
+                <Link
+                  href="/privacy"
+                  className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-12 items-center gap-1.5 rounded-md px-2 text-body font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                >
+                  How privacy works
+                  <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                </Link>
               </div>
-              <div className="border-border/80 bg-card hover:border-accent/50 rounded-xl border p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-                <div className="text-accent border-border/70 bg-secondary/40 mb-4 flex h-10 w-10 items-center justify-center rounded-xl border">
-                  <Feather className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground font-serif text-xl font-bold">
-                  The desk, not the dashboard
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  A warm, paper-like page with nothing else on it. No
-                  notifications, no feeds, no noise — just today&rsquo;s entry.
-                </p>
-              </div>
-              <div className="border-border/80 bg-card hover:border-accent/50 rounded-xl border p-6 shadow-sm transition-all duration-200 hover:shadow-md">
-                <div className="text-accent border-border/70 bg-secondary/40 mb-4 flex h-10 w-10 items-center justify-center rounded-xl border">
-                  <Archive className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground font-serif text-xl font-bold">
-                  Your pages, in your hands
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  One click turns your whole journal into plain pages you can
-                  keep forever. No lock-in, ever.
-                </p>
-              </div>
-            </motion.div>
-          </motion.div>
-        </section>
 
-        {/* Your diary: live demos */}
-        <section className="border-border/70 mx-auto max-w-5xl border-t px-6 py-20 md:py-24">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.15 }}
-            className="space-y-12"
-          >
-            <motion.div
-              variants={fadeInVariants}
-              custom={0}
-              className="mx-auto max-w-2xl space-y-4 text-center"
-            >
-              <h2 className="text-h2 text-foreground font-serif">
-                A year in your diary.
-              </h2>
-              <p className="text-subtitle text-muted-foreground/80 mx-auto max-w-lg">
-                Live, working previews of the journaling experience — write a
-                mood, lock your page, revisit a year.
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, amount: 0.12 }}
-              className="grid grid-cols-1 gap-5 md:grid-cols-3"
-            >
-              {/* Page 1: Daily note + mood selector (spans 2 columns) */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={0}
-                className="border-border/80 bg-card relative flex flex-col justify-between rounded-xl border shadow-sm md:col-span-2 md:min-h-95"
-              >
-                {/*<div className="from-accent/40 via-foreground/25 to-accent/40 absolute left-0 right-0 top-0 h-[2px] rounded-t-xl bg-gradient-to-r" />*/}
-
-                <div className="p-6 md:p-7">
-                  <div className="border-foreground/70 flex items-center justify-between border-b-2 pb-3">
-                    <div className="flex items-center gap-3">
-                      <span className="text-foreground font-serif text-base font-bold">
-                        12 July 2026
-                      </span>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors duration-300 ${
-                          moodData.find((m) => m.level === selectedMood)
-                            ?.bgClass
-                        }`}
-                      >
-                        {moodData.find((m) => m.level === selectedMood)?.label}
-                      </span>
-                    </div>
-                    <span className="text-muted-foreground flex items-center gap-1.5 font-serif text-xs tracking-[0.14em] uppercase">
-                      {isSaving ? (
-                        <>
-                          <Loader2 className="text-accent h-3 w-3 animate-spin" />
-                          Saving…
-                        </>
-                      ) : (
-                        <>
-                          <span className="bg-accent h-1.5 w-1.5 rounded-full" />
-                          Saved
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="border-border/60 mt-4 flex items-center space-x-1 border-b pb-2">
-                    <button
-                      disabled
-                      className="text-muted-foreground/40 hover:bg-secondary/30 rounded p-1"
-                    >
-                      <Bold className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      disabled
-                      className="text-muted-foreground/40 hover:bg-secondary/30 rounded p-1"
-                    >
-                      <Italic className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      disabled
-                      className="text-muted-foreground/40 hover:bg-secondary/30 rounded p-1"
-                    >
-                      <List className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      disabled
-                      className="text-muted-foreground/40 hover:bg-secondary/30 rounded p-1"
-                    >
-                      <QuoteIcon className="h-3.5 w-3.5" />
-                    </button>
-                    <div className="bg-border/50 mx-1 h-3.5 w-px" />
-                    <span className="text-muted-foreground/40 font-serif text-xs">
-                      rich-text editor
-                    </span>
-                  </div>
-
-                  <h3 className="text-foreground mt-5 font-serif text-xl font-bold">
-                    Today&rsquo;s field note
-                  </h3>
-
-                  <div className="relative mt-2 min-h-21">
-                    <React.Suspense
-                      fallback={
-                        <p className="text-muted-foreground border-border/70 border-l py-1 pl-4 font-serif text-sm leading-relaxed italic">
-                          &ldquo;{editorText}&rdquo;
-                        </p>
-                      }
-                    >
-                      <AnimatePresence mode="wait">
-                        <motion.p
-                          key={selectedMood}
-                          initial={{ opacity: 0, y: 5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -5 }}
-                          transition={quickSpring}
-                          className="text-muted-foreground border-border/70 border-l py-1 pl-4 font-serif text-sm leading-relaxed italic"
-                        >
-                          &ldquo;{editorText}&rdquo;
-                        </motion.p>
-                      </AnimatePresence>
-                    </React.Suspense>
-                  </div>
-                </div>
-
-                {/* Mood selector */}
-                <div className="border-border/70 mt-4 border-t px-3 pt-4 pb-5 sm:p-6 sm:pt-4 md:px-7">
-                  <span className="text-muted-foreground block font-serif text-xs tracking-[0.16em] uppercase">
-                    How are you feeling today?
-                  </span>
-                  <div className="mt-3 grid grid-cols-5 gap-1.5 sm:gap-2">
-                    {moodData.map((mood) => {
-                      const MoodIcon = mood.Icon;
-                      return (
-                        <button
-                          key={mood.level}
-                          onClick={() => handleMoodSelect(mood.level)}
-                          aria-label={`Select ${mood.label}`}
-                          className={`focus-visible:ring-ring flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border p-2 transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95 ${
-                            selectedMood === mood.level
-                              ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                              : "bg-secondary/30 border-border/60 text-muted-foreground/80 hover:bg-secondary/70 hover:text-foreground"
-                          }`}
-                        >
-                          <MoodIcon className="h-4 w-4" />
-                          <span className="font-serif text-[10px] font-medium tracking-normal uppercase sm:text-xs sm:tracking-widest">
-                            {mood.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Plate 2: Diary Lock (PIN) */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={1}
-                className="border-border/80 bg-card relative flex flex-col justify-between rounded-xl border shadow-sm md:min-h-95"
-              >
-                <div className="p-6 md:p-7">
-                  <div className="border-border/70 flex items-center justify-between border-b pb-3">
-                    <span className="text-muted-foreground flex items-center gap-1.5 font-serif text-xs tracking-[0.16em] uppercase">
-                      <Lock className="h-3 w-3" /> Diary Lock
-                    </span>
-                    <span className="bg-accent text-accent-foreground rounded-full border border-transparent px-2 py-0.5 font-serif text-xs tracking-[0.14em] uppercase">
-                      Demo
-                    </span>
-                  </div>
-
-                  <motion.div
-                    animate={pinError ? { x: [-6, 6, -6, 6, 0] } : {}}
-                    transition={{ duration: 0.25 }}
-                    className="my-auto flex flex-col items-center justify-center space-y-4 py-10"
-                  >
-                    <motion.div
-                      key={isPinUnlocked ? "unlocked" : "locked"}
-                      initial={{ scale: 0.9 }}
-                      animate={{ scale: 1 }}
-                      transition={springTransition}
-                      className={`flex h-14 w-14 items-center justify-center rounded-full border shadow-inner transition-colors duration-300 ${
-                        isPinUnlocked
-                          ? "border-accent/40 bg-accent/10 text-accent"
-                          : pinError
-                            ? "bg-destructive/10 border-destructive/40 text-destructive"
-                            : "bg-secondary/40 border-border/60 text-muted-foreground/70"
-                      }`}
-                    >
-                      {isPinUnlocked ? (
-                        <Unlock className="h-5 w-5" />
-                      ) : (
-                        <Lock className="h-5 w-5" />
-                      )}
-                    </motion.div>
-
-                    <div className="flex items-center justify-center space-x-3">
-                      {[0, 1, 2, 3].map((idx) => (
-                        <div
-                          key={idx}
-                          className={`h-3 w-3 rounded-full border transition-all duration-200 ${
-                            isPinUnlocked
-                              ? "border-accent bg-accent scale-105"
-                              : pinError
-                                ? "bg-destructive border-destructive"
-                                : pinDigits.length > idx
-                                  ? "bg-foreground border-foreground scale-105"
-                                  : "border-border/80 bg-transparent"
-                          }`}
-                        />
-                      ))}
-                    </div>
-
-                    <span className="text-muted-foreground h-4 text-center font-serif text-xs">
-                      {isPinUnlocked
-                        ? "Unlocked · Welcome back"
-                        : pinError
-                          ? "Incorrect PIN · Resetting"
-                          : pinDigits.length > 0
-                            ? `PIN: ${pinDigits.length} of 4`
-                            : "Enter your PIN · try 1234"}
-                    </span>
-                  </motion.div>
-                </div>
-
-                <div className="border-border/70 grid grid-cols-3 gap-2 border-t p-6 pt-4 md:px-7">
-                  {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
-                    <button
-                      key={num}
-                      onClick={() => handlePinPress(num)}
-                      disabled={isPinUnlocked}
-                      className="bg-secondary/20 hover:bg-secondary/55 text-foreground border-border/40 focus-visible:ring-ring flex h-12 items-center justify-center rounded-xl border font-serif text-xs font-bold transition-all focus-visible:ring-1 focus-visible:outline-none active:scale-95 sm:h-10"
-                    >
-                      {num}
-                    </button>
-                  ))}
-                  <button
-                    onClick={handlePinClear}
-                    className="bg-secondary/15 hover:bg-secondary/35 border-border/40 focus-visible:ring-ring flex h-12 items-center justify-center rounded-xl border font-serif text-xs font-bold tracking-wider uppercase transition-all focus-visible:ring-1 focus-visible:outline-none active:scale-95 sm:h-10"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    onClick={() => handlePinPress("0")}
-                    disabled={isPinUnlocked}
-                    className="bg-secondary/20 hover:bg-secondary/55 text-foreground border-border/40 focus-visible:ring-ring flex h-12 items-center justify-center rounded-xl border font-serif text-xs font-bold transition-all focus-visible:ring-1 focus-visible:outline-none active:scale-95 sm:h-10"
-                  >
-                    0
-                  </button>
-                  <button
-                    onClick={handlePinBackspace}
-                    disabled={isPinUnlocked || pinDigits.length === 0}
-                    aria-label="Delete last digit"
-                    className="bg-secondary/15 hover:bg-secondary/35 border-border/40 focus-visible:ring-ring text-muted-foreground/70 flex h-12 items-center justify-center rounded-xl border text-xs transition-all focus-visible:ring-1 focus-visible:outline-none active:scale-95 disabled:opacity-40 disabled:active:scale-100 sm:h-10"
-                  >
-                    <Delete className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </motion.div>
-
-              {/* Plate 3: This date, one year past */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={2}
-                className="border-border/80 bg-card flex flex-col justify-between rounded-xl border shadow-sm md:min-h-80"
-              >
-                <div className="space-y-4 p-6">
-                  <div className="text-muted-foreground border-border/70 flex items-center space-x-2 border-b pb-3 font-serif text-xs tracking-[0.16em] uppercase">
-                    <Sparkles className="text-accent h-3 w-3" />
-                    <span>This date · one year past</span>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center space-x-1.5">
-                      <span className="text-muted-foreground/50 font-serif text-xs">
-                        12 July 2025
-                      </span>
-                      <span className="bg-mood-5-bg text-mood-5 border-mood-5-border rounded-full border px-1.5 py-0.5 text-xs font-medium">
-                        Radiant
-                      </span>
-                    </div>
-                    <h3 className="text-foreground font-serif text-base font-bold">
-                      Watching the sunrise
-                    </h3>
-                    <p className="text-muted-foreground/80 border-border/70 border-l pl-3 font-serif text-sm leading-relaxed italic">
-                      &ldquo;We watched the sunrise from the peak. The air was
-                      crisp, and the entire city below was silent. I want to
-                      remember this feeling of infinite possibility.&rdquo;
-                    </p>
-                  </div>
-                </div>
-
-                <div className="border-border/70 border-t p-6 pt-4">
-                  {isReflectionSaved ? (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="border-accent/40 bg-accent/10 text-accent flex items-center justify-center gap-1.5 rounded-xl border py-2 text-center text-xs font-medium"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Note saved
-                    </motion.div>
-                  ) : (
-                    <form
-                      onSubmit={handleFlashbackSubmit}
-                      className="space-y-2"
-                    >
-                      <input
-                        type="text"
-                        placeholder="Write a note on this memory…"
-                        value={flashbackReflection}
-                        onChange={(e) => setFlashbackReflection(e.target.value)}
-                        className="bg-secondary/15 border-border/40 focus:border-border/80 focus:bg-secondary/30 text-foreground placeholder-muted-foreground/50 min-h-11 w-full rounded-xl border px-3 py-2.5 font-serif text-sm transition-colors focus-visible:outline-none"
-                      />
-                      <Button
-                        type="submit"
-                        variant="outline"
-                        size="sm"
-                        className="border-border/60 hover:bg-secondary/40 h-11 w-full rounded-xl font-serif text-xs font-medium tracking-[0.14em] uppercase"
-                      >
-                        Keep the note
-                      </Button>
-                    </form>
-                  )}
-                </div>
-              </motion.div>
-
-              {/* Plate 4: Pressed keepsakes */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={3}
-                className="border-border/80 bg-card flex flex-col justify-between rounded-xl border shadow-sm md:min-h-80"
-              >
-                <div className="text-muted-foreground border-border/70 flex items-center space-x-2 border-b p-6 pb-3 font-serif text-xs tracking-[0.16em] uppercase">
-                  <ImageIcon className="h-3 w-3" />
-                  <span>Memory pages</span>
-                </div>
-
-                <div className="relative my-auto flex h-40 items-center justify-center px-6 sm:h-36">
-                  {polaroids.map((p, idx) => (
-                    <motion.button
-                      key={idx}
-                      onClick={() => setLightboxIndex(idx)}
-                      animate={
-                        prefersReduced
-                          ? { rotate: p.tilt }
-                          : {
-                              rotate: [
-                                p.tilt - 1.5,
-                                p.tilt + 1.5,
-                                p.tilt - 1.5,
-                              ],
-                            }
-                      }
-                      transition={
-                        prefersReduced
-                          ? { duration: 0 }
-                          : {
-                              duration: 5.5,
-                              repeat: Infinity,
-                              ease: "easeInOut",
-                              delay: idx * 1.3,
-                            }
-                      }
-                      whileHover={
-                        prefersReduced
-                          ? undefined
-                          : { scale: 1.06, y: -8, rotate: p.tilt / 4 }
-                      }
-                      style={{ left: `calc(50% - 60px + ${idx * 16 - 16}px)` }}
-                      className="bg-card border-border/40 focus-visible:ring-ring absolute w-32 cursor-zoom-in rounded-xl border p-2 pb-3 shadow-md transition-shadow duration-300 hover:shadow-xl focus-visible:ring-2 focus-visible:outline-none"
-                      aria-label={`Enlarge: ${p.caption}`}
-                    >
-                      <div className="bg-secondary/20 relative aspect-4/3 w-full overflow-hidden rounded-md">
-                        <Image
-                          src={p.src}
-                          alt=""
-                          fill
-                          sizes="128px"
-                          loading="lazy"
-                          className="object-cover grayscale-10 transition-all duration-300 hover:grayscale-0"
-                        />
-                        <div className="absolute right-1 bottom-1 rounded bg-black/40 p-0.5 text-white backdrop-blur-[2px]">
-                          <Maximize2 className="h-2 w-2" />
-                        </div>
-                      </div>
-                      <span className="text-muted-foreground/60 font-hand mt-1.5 block truncate text-left text-base leading-none">
-                        {p.caption}
-                      </span>
-                    </motion.button>
-                  ))}
-                </div>
-
-                <div className="text-muted-foreground/50 border-border/70 border-t p-6 pt-3 text-center font-serif text-[11px] tracking-[0.12em] uppercase">
-                  Tap any keepsake to enlarge
-                </div>
-              </motion.div>
-
-              {/* Plate 6: Export anytime */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={4}
-                className="border-border/80 bg-card flex flex-col justify-between rounded-xl border shadow-sm md:min-h-80"
-              >
-                <div className="text-muted-foreground border-border/70 flex items-center justify-between border-b p-6 pb-3 font-serif text-xs tracking-[0.16em] uppercase">
-                  <span className="flex items-center space-x-2">
-                    <Archive className="h-3 w-3" />
-                    <span>Export anytime</span>
-                  </span>
-                  <span className="border-border/70 rounded-full border px-2 py-0.5 text-[10px] tracking-[0.14em]">
-                    Preview
-                  </span>
-                </div>
-
-                <div className="my-auto flex flex-col items-center justify-center space-y-3 p-6 text-center">
-                  <div className="bg-secondary/50 border-border/50 text-muted-foreground/70 flex h-12 w-12 items-center justify-center rounded-xl border shadow-inner">
-                    <Archive className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-foreground font-serif text-lg font-bold">
-                      Your diary, in your hands
-                    </h3>
-                    <p className="text-muted-foreground mx-auto max-w-[24ch] text-xs leading-normal">
-                      One click, and your whole journal becomes plain pages,
-                      photos, and dates you keep forever. Leave anytime, take it
-                      all.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="border-border/70 space-y-2 border-t p-6 pt-4">
-                  {exportProgress ? (
-                    <p
-                      aria-live="polite"
-                      className="text-muted-foreground min-h-11 text-center font-serif text-xs leading-relaxed"
-                    >
-                      This is a preview. In your diary, this turns your journal
-                      into a plain-text ZIP you keep forever.
-                    </p>
-                  ) : (
-                    <Button
-                      onClick={triggerExport}
-                      className="focus-visible:ring-ring h-11 w-full gap-1.5 rounded-xl font-serif text-xs tracking-[0.16em] uppercase focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Preview export
-                    </Button>
-                  )}
-                </div>
-              </motion.div>
-
-              {/* Plate 5: Your year at a glance (full width) */}
-              <motion.div
-                variants={fadeInVariants}
-                custom={5}
-                className="border-border/80 bg-card relative flex flex-col justify-between rounded-xl border shadow-sm md:col-span-3 md:min-h-75"
-              >
-                <div className="border-border/70 border-b-2 p-6 pb-4 md:p-7 md:pb-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-muted-foreground flex flex-wrap items-center gap-2 font-serif text-xs tracking-[0.16em] uppercase">
-                      <span className="flex items-center gap-1.5">
-                        <BarChart2 className="h-3.5 w-3.5" /> Your year at a
-                        glance
-                      </span>
-                      <span className="border-border/70 rounded-full border px-2 py-0.5 text-[10px] tracking-[0.14em] normal-case">
-                        Example data
-                      </span>
-                    </span>
-                    <span className="text-muted-foreground flex items-center gap-1 font-serif text-xs">
-                      <Flame className="fill-accent text-accent h-3.5 w-3.5" />
-                      Streak:{" "}
-                      <strong className="text-foreground">
-                        12 days writing
-                      </strong>
-                      <span className="text-[10px] tracking-[0.12em] uppercase">
-                        · example
-                      </span>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 items-center gap-8 p-6 md:p-7 lg:grid-cols-3">
-                  <div className="space-y-3 lg:col-span-2">
-                    <div className="text-muted-foreground flex items-center justify-between font-serif text-xs">
-                      <span>One page a day</span>
-                      <span>July 2026</span>
-                    </div>
-
-                    <div className="border-border/30 bg-secondary/10 mx-auto grid w-fit grid-cols-7 gap-1 rounded-xl border p-3 sm:gap-1.5">
-                      {Array.from({ length: 35 }).map((_, idx) => {
-                        const dayVal = idx - 4; // Start month offsets
-                        const isActive = dayVal > 0 && dayVal <= 31;
-
-                        if (!isActive) {
-                          return (
-                            <div
-                              key={idx}
-                              aria-hidden="true"
-                              className="border-border/20 bg-secondary/15 flex size-[clamp(1.5rem,7vw,2.5rem)] items-center justify-center rounded-md border"
-                            />
-                          );
-                        }
-
-                        const { key, vignette } = dayVignetteFor(dayVal);
-                        const mood = moodByKey[key];
-
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setVignetteDay(dayVal)}
-                            aria-label={`July ${dayVal}, 2026 — ${mood.label}, ${vignette.words} words. Open this day's entry`}
-                            className="focus-visible:ring-ring relative flex size-[clamp(1.5rem,7vw,2.5rem)] cursor-pointer items-center justify-center rounded-md border transition-all duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-95"
-                          >
-                            <span className="text-muted-foreground/45 pointer-events-none font-serif text-[10px] select-none">
-                              {dayVal}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="text-muted-foreground flex items-center justify-end space-x-2 font-serif text-[10px]">
-                      <span>Less</span>
-                      <span className="bg-secondary/15 border-border/20 h-2 w-2 rounded border" />
-                      <span className="bg-mood-2-bg border-mood-2-border h-2 w-2 rounded" />
-                      <span className="bg-mood-3-bg border-mood-3-border h-2 w-2 rounded" />
-                      <span className="bg-mood-4-bg border-mood-4-border h-2 w-2 rounded" />
-                      <span className="bg-mood-5-bg border-mood-5-border h-2 w-2 rounded" />
-                      <span>More</span>
-                    </div>
-                  </div>
-
-                  <div className="lg:border-border/70 space-y-4 lg:border-l lg:pl-7">
-                    <span className="text-muted-foreground flex items-center gap-2 font-serif text-xs">
-                      Moods · last 30 days
-                      <span className="border-border/70 rounded-full border px-2 py-0.5 text-[10px] tracking-[0.12em] uppercase">
-                        Example
-                      </span>
-                    </span>
-
-                    <div className="space-y-2.5">
-                      {[
-                        {
-                          label: "Radiant",
-                          Icon: SmilePlus,
-                          pct: 45,
-                          color: "bg-mood-5",
-                          text: "text-mood-5",
-                        },
-                        {
-                          label: "Happy",
-                          Icon: Smile,
-                          pct: 30,
-                          color: "bg-mood-4",
-                          text: "text-mood-4",
-                        },
-                        {
-                          label: "Neutral",
-                          Icon: Meh,
-                          pct: 15,
-                          color: "bg-mood-3",
-                          text: "text-mood-3",
-                        },
-                        {
-                          label: "Sad / Angry",
-                          Icon: Frown,
-                          pct: 10,
-                          color: "bg-mood-2",
-                          text: "text-mood-2",
-                        },
-                      ].map((item, i) => {
-                        const BarIcon = item.Icon;
-                        return (
-                          <div key={i} className="space-y-1">
-                            <div className="flex items-center justify-between font-serif text-xs">
-                              <span
-                                className={`${item.text} flex items-center gap-1.5`}
-                              >
-                                <BarIcon className="h-3 w-3" />
-                                {item.label}
-                              </span>
-                              <span className="text-muted-foreground">
-                                {item.pct}%
-                              </span>
-                            </div>
-                            <div className="bg-secondary/40 border-border/20 h-1.5 w-full overflow-hidden rounded-full border">
-                              <div
-                                className={`h-full ${item.color}`}
-                                style={{ width: `${item.pct}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="text-muted-foreground border-border/70 flex items-center justify-between border-t pt-2 font-serif text-xs">
-                      <span>Mean entry length:</span>
-                      <strong className="text-foreground flex items-center gap-0.5">
-                        <TrendingUp className="text-accent h-3 w-3" /> 410 words
-                        <span className="text-muted-foreground ml-0.5 text-[10px] font-normal tracking-[0.12em] uppercase">
-                          · example
-                        </span>
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        </section>
-
-        {/* The Lock & Key */}
-        <section className="border-border/70 bg-secondary/40 border-y py-20 md:py-24">
-          <div className="mx-auto max-w-5xl space-y-8 px-6 text-center">
-            <div className="mx-auto max-w-2xl space-y-4">
-              <h2 className="text-h2 text-foreground font-serif">
-                Your data stays yours. Always.
-              </h2>
-              <p className="text-subtitle text-muted-foreground/80 mx-auto max-w-xl">
-                No cloud spying, no ads, no analytics. You write on your own
-                device, and your pages stay yours — from the first line.
-              </p>
+              <ul className="border-border text-readout text-muted-foreground mt-10 grid gap-2 border-t pt-5">
+                {[
+                  "No card to start",
+                  "No ads, no data selling",
+                  "Export every page as plain text",
+                ].map((item) => (
+                  <li key={item} className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="bg-accent h-1 w-1 rounded-full"
+                    />
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="grid grid-cols-1 gap-6 pt-2 md:grid-cols-3">
-              <div className="border-border/80 bg-card rounded-xl border p-6 shadow-sm">
-                <div className="border-border/60 text-accent bg-secondary/40 mx-auto flex h-11 w-11 items-center justify-center rounded-xl border">
-                  <Shield className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground mt-4 font-serif text-xl font-bold">
-                  No spies on the page
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  No tracking scripts, no ad trackers, no analytics. What you
-                  write is between you and the page.
-                </p>
-              </div>
-              <div className="border-border/80 bg-card rounded-xl border p-6 shadow-sm">
-                <div className="border-border/60 text-accent bg-secondary/40 mx-auto flex h-11 w-11 items-center justify-center rounded-xl border">
-                  <Key className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground mt-4 font-serif text-xl font-bold">
-                  A lock only you know
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  An optional second lock with a PIN you choose. On a shared
-                  device, only you open your pages.
-                </p>
-              </div>
-              <div className="border-border/80 bg-card rounded-xl border p-6 shadow-sm">
-                <div className="border-border/60 text-accent bg-secondary/40 mx-auto flex h-11 w-11 items-center justify-center rounded-xl border">
-                  <EyeOff className="h-5 w-5" />
-                </div>
-                <h3 className="text-foreground mt-4 font-serif text-xl font-bold">
-                  Your pages, in your hands
-                </h3>
-                <p className="text-muted-foreground/80 mt-2 font-serif text-sm leading-relaxed">
-                  One click exports your whole journal as plain pages, photos,
-                  and dates. Leave anytime, take it all.
-                </p>
+
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="bg-accent/40 absolute -inset-px rounded-lg"
+              />
+              <div className="relative">
+                <YearPlot year={year} />
               </div>
             </div>
           </div>
         </section>
 
-        {/* CTA */}
-        <section className="border-border/70 border-t py-20 md:py-24">
-          <div className="mx-auto max-w-4xl space-y-6 px-6 text-center">
-            <h2 className="text-h2 text-foreground mx-auto max-w-2xl font-serif">
-              Build your private diary.
-            </h2>
-            <div className="flex justify-center">
-              <Button
-                size="lg"
-                asChild
-                className="focus-visible:ring-ring w-full gap-1.5 rounded-xl px-8 font-serif text-xs tracking-[0.2em] uppercase shadow-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:w-auto"
-              >
-                <a href={`${APP_URL}/register`}>
-                  Open Your Diary <ChevronRight className="h-4 w-4" />
-                </a>
-              </Button>
+        {/* ── Observation plate ───────────────────────────────────────────── */}
+        <section aria-labelledby="plate-title" className="relative">
+          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+            <div className="border-border grid gap-8 border-y py-14 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:items-start md:gap-16 md:py-20">
+              <div className="md:sticky md:top-24">
+                <h2 id="plate-title" className="text-h2 text-foreground">
+                  One page. Four hundred words. That is enough.
+                </h2>
+                <p className="text-muted-foreground text-body mt-4">
+                  withink. gives each day a single page and nothing else
+                  competing for it. Set a reading, write for a few minutes, and
+                  close it. Tomorrow the page turns on its own.
+                </p>
+                <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4">
+                  {[
+                    { term: "Per day", def: "One entry" },
+                    { term: "Saved", def: "As you type" },
+                    { term: "Reading", def: "Five levels" },
+                    { term: "Format", def: "Rich text" },
+                  ].map((item) => (
+                    <div key={item.term} className="border-border border-t pt-2">
+                      <dt className="text-readout text-muted-foreground m-0">
+                        {item.term}
+                      </dt>
+                      <dd className="text-foreground m-0 text-title">
+                        {item.def}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <ObservationPlate
+                flashbackHref="#flashbacks"
+                exportHref="#export"
+                year={year}
+              />
             </div>
-            <p className="text-muted-foreground/70 font-serif text-xs">
-              No credit card. No trackers. No upsells. Free to start.
-            </p>
+          </div>
+        </section>
+
+        {/* ── Entry + Flashbacks ─────────────────────────────────────────── */}
+        <div className="relative">
+          <MarginMeridian />
+          <div className="mx-auto w-full max-w-6xl space-y-20 px-4 py-20 sm:px-6 md:space-y-28 md:py-28">
+            <section
+              id="entry"
+              aria-labelledby="entry-title"
+              className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16"
+            >
+              <div>
+                <h2 id="entry-title" className="text-h2 text-foreground">
+                  The entry: one desk, nothing else on it.
+                </h2>
+                <p className="text-muted-foreground text-body mt-4 max-w-[52ch]">
+                  A title, a body, light formatting, photos and a mood reading —
+                  inside a page that saves as you write, with recently opened pages available without a connection. No
+                  feeds, no notifications, no streak counters begging for a tap.
+                </p>
+                <ul className="mt-6 space-y-3">
+                  {[
+                    {
+                      icon: NotebookPen,
+                      text: "Rich text with headings, lists, quotes and images.",
+                    },
+                    {
+                      icon: CloudOff,
+                      text: "Write with no connection; it syncs when you return.",
+                    },
+                  ].map((item) => (
+                    <li key={item.text} className="flex items-start gap-3">
+                      <item.icon
+                        aria-hidden="true"
+                        className="text-accent mt-0.5 h-4 w-4 shrink-0"
+                      />
+                      <span className="text-body text-foreground">
+                        {item.text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <EntryVignette />
+            </section>
+
+            <section
+              id="flashbacks"
+              aria-labelledby="flashbacks-title"
+              className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16"
+            >
+              <div className="md:order-2">
+                <h2 id="flashbacks-title" className="text-h2 text-foreground">
+                  Flashbacks: the same date, a year ago.
+                </h2>
+                <p className="text-muted-foreground text-body mt-4 max-w-[52ch]">
+                  Each day, withink. draws a page from as far back as your
+                  journal reaches — the exact date where it can, a quiet choice
+                  from the archive where it can&apos;t. Read it, and add a note
+                  without leaving the page. Nothing is pushed at you; there are
+                  no social loops, only memory.
+                </p>
+                <p className="text-muted-foreground text-body-small mt-4">
+                  Keep writing and the archive deepens. Free plans reach back 14
+                  days to fill missed pages; Plus 90, Pro without limit.{" "}
+                  <Link
+                    href="/pricing"
+                    className="text-foreground underline-offset-4 hover:underline"
+                  >
+                    See plans
+                  </Link>
+                  .
+                </p>
+              </div>
+              <div className="md:order-1">
+                <FlashbackVignette />
+              </div>
+            </section>
+
+            {/* ── Insights ─────────────────────────────────────────────────── */}
+            <section
+              id="insights"
+              aria-labelledby="insights-title"
+              className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16"
+            >
+              <div>
+                <h2 id="insights-title" className="text-h2 text-foreground">
+                  Insights: your year, measured quietly.
+                </h2>
+                <p className="text-muted-foreground text-body mt-4 max-w-[52ch]">
+                  Pages kept, words written, moods over time, the day of the
+                  week you write most. All of it computed on your device from
+                  your decrypted pages — cyan is reserved for measurements, so
+                  a reading never reads like a judgement.
+                </p>
+                <ul className="border-border text-body text-muted-foreground mt-6 grid gap-2 border-t pt-5 sm:grid-cols-2">
+                  {[
+                    "Streaks — gentle, never scolding",
+                    "Mood history by month",
+                    "Word counts per month",
+                    "Most active time of day",
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="bg-data h-1.5 w-1.5 rounded-full"
+                      />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <InsightsVignette />
+            </section>
+
+            {/* ── Search + mood readings ──────────────────────────────────── */}
+            <section
+              id="search"
+              aria-labelledby="search-title"
+              className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16"
+            >
+              <div className="md:order-2">
+                <h2 id="search-title" className="text-h2 text-foreground">
+                  Search and readings live on your device.
+                </h2>
+                <p className="text-muted-foreground text-body mt-4 max-w-[52ch]">
+                  Find any page by word, date or title in an instant. Filter by
+                  mood and time. Because your pages are decrypted only on your
+                  device, the index that searches them never leaves it either.
+                </p>
+                <ul className="mt-7 divide-y divide-border border-y border-border">
+                  {MOOD_ROWS.map((mood) => (
+                    <li
+                      key={mood.level}
+                      className="flex items-center gap-3 py-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-2.5 w-2.5 rounded-full ${mood.swatch}`}
+                      />
+                      <span className="text-foreground w-20 text-body font-medium">
+                        {mood.label}
+                      </span>
+                      <span className="text-readout text-muted-foreground tabular-nums">
+                        {mood.level}/5
+                      </span>
+                      <span className="text-muted-foreground ml-auto text-right text-body-small">
+                        {mood.note}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="md:order-1">
+                <SearchVignette />
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {/* ── Privacy: device → ciphertext → server ───────────────────────── */}
+        <section
+          id="privacy"
+          aria-labelledby="privacy-title"
+          className="border-border scroll-mt-16 border-y"
+        >
+          <div className="bg-secondary/40 relative">
+            <div
+              aria-hidden="true"
+              className="almanac-field pointer-events-none absolute inset-0"
+            />
+            <div className="relative mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 md:py-28">
+              <div className="grid gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16">
+                <div>
+                  <h2 id="privacy-title" className="text-h2 text-foreground">
+                    We built it so we can&apos;t read your journal.
+                  </h2>
+                  <p className="text-muted-foreground text-body mt-4">
+                    This is structural, not a policy promise. Your Diary
+                    Password derives the key on your device; the key seals each
+                    page; the server only ever holds the sealed result. We hold
+                    no recovery key — you hold one — and we cannot independently
+                    decrypt your journal. No &ldquo;trust us&rdquo;.
+                  </p>
+                  <p className="border-border text-muted-foreground text-body-small mt-6 flex gap-3 border-t pt-4">
+                    <KeyRound
+                      aria-hidden="true"
+                      className="text-accent mt-0.5 h-4 w-4 shrink-0"
+                    />
+                    <span>
+                      If you forget your Diary Password, your recovery key can
+                      reset it. Keep both somewhere safe — if you lose both,
+                      nobody, including us, can recover your entries.{" "}
+                      <Link
+                        href="/faq"
+                        className="text-foreground underline-offset-4 hover:underline"
+                      >
+                        Read the FAQ
+                      </Link>
+                      .
+                    </span>
+                  </p>
+                </div>
+
+                <div className="border-border bg-card rounded-lg border p-5 sm:p-7">
+                  <ol className="grid gap-0 sm:grid-cols-2">
+                    {PRIVACY_STEPS.map((step, index) => (
+                      <li
+                        key={step.key}
+                        className="border-border relative flex flex-col gap-2 border-b py-4 last:border-b-0 sm:border-b-0 sm:p-4 sm:even:border-l sm:odd:pr-6 sm:even:pl-6 sm:[&:nth-child(-n+2)]:border-b"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={`grid h-6 w-6 place-items-center rounded-full border ${
+                              step.key === "server" || step.key === "ciphertext"
+                                ? "border-data/40 text-data"
+                                : "border-accent/40 text-accent"
+                            }`}
+                          >
+                            {step.key === "device" ? (
+                              <Smartphone className="h-3 w-3" />
+                            ) : step.key === "key" ? (
+                              <KeyRound className="h-3 w-3" />
+                            ) : step.key === "ciphertext" ? (
+                              <Code2 className="h-3 w-3" />
+                            ) : (
+                              <Lock className="h-3 w-3" />
+                            )}
+                          </span>
+                          <span className="text-readout text-muted-foreground tabular-nums">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          {index < PRIVACY_STEPS.length - 1 ? (
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="text-tick ml-auto h-3.5 w-3.5"
+                            />
+                          ) : null}
+                        </div>
+                        <p className="text-foreground m-0 text-title">
+                          {step.label}
+                        </p>
+                        <p className="text-muted-foreground m-0 text-body-small">
+                          {step.detail}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="border-border mt-5 space-y-2 border-t pt-5">
+                    <p className="text-readout text-muted-foreground m-0">
+                      What we never run
+                    </p>
+                    <p className="text-foreground m-0 text-body">
+                      Analytics scripts, ad trackers, ad networks. Only
+                      functional cookies: your session, your theme, and a few
+                      small preferences that keep the app working. Nothing for
+                      advertising.{" "}
+                      <Link
+                        href="/privacy"
+                        className="text-accent underline-offset-4 hover:underline"
+                      >
+                        Read the privacy policy
+                      </Link>
+                      .
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Export ──────────────────────────────────────────────────────── */}
+        <section id="export" aria-labelledby="export-title" className="scroll-mt-16">
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-20 sm:px-6 md:grid-cols-2 md:gap-16 md:py-28">
+            <div>
+              <h2 id="export-title" className="text-h2 text-foreground">
+                Your journal is yours to carry.
+              </h2>
+              <p className="text-muted-foreground text-body mt-4 max-w-[52ch]">
+                Export the whole journal at any time as plain text — one file
+                per day, filed by year and month, with your photos and letters
+                alongside. Open it in anything. No lock-in, no export fee,
+                nothing to ask us for.
+              </p>
+              <a
+                href={`${APP_URL}/login`}
+                className="text-foreground focus-visible:ring-ring mt-7 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-body font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+              >
+                <Download aria-hidden="true" className="h-4 w-4" />
+                Export from your journal
+              </a>
+            </div>
+            <div className="border-border bg-card overflow-hidden rounded-lg border">
+              <div className="border-border flex items-center justify-between border-b px-4 py-2.5">
+                <p className="text-readout text-muted-foreground m-0 flex items-center gap-2">
+                  <StarGlyph className="text-accent h-3 w-3" />
+                  withink-journal.zip
+                </p>
+                <span className="text-readout text-muted-foreground">
+                  Sample
+                </span>
+              </div>
+              <pre
+                aria-label="Example export file tree"
+                className="text-body-small overflow-x-auto px-5 py-4 font-mono leading-relaxed text-muted-foreground"
+              >
+                <code>
+                  <span className="text-foreground">metadata.json</span>
+                  {"\n"}
+                  entries/{"\n"}
+                  {"  "}2026/{"\n"}
+                  {"    "}11/{"\n"}
+                  {"      "}
+                  <span className="text-foreground">2026-11-28.txt</span>
+                  {"   "}
+                  <span>412 words · Good</span>
+                  {"\n"}
+                  {"      "}
+                  <span className="text-foreground">2026-11-27.txt</span>
+                  {"   "}
+                  <span>318 words · Even</span>
+                  {"\n"}
+                  {"  "}2025/{"\n"}
+                  {"    "}11/{"\n"}
+                  {"      "}
+                  <span className="text-foreground">2025-11-28.txt</span>
+                  {"   "}
+                  <span>296 words · Good</span>
+                  {"\n"}
+                  media/{"\n"}
+                  letters/
+                </code>
+              </pre>
+              <p className="border-border text-muted-foreground m-0 border-t px-4 py-2.5 text-caption">
+                Plain text, filed by year and month. Yours to keep.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Device field + plans ────────────────────────────────────────── */}
+        <section
+          aria-labelledby="plans-title"
+          className="border-border border-t"
+        >
+          <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-end md:gap-16 md:py-24">
+            <div>
+              <h2 id="plans-title" className="text-h2 text-foreground">
+                Free to keep a diary. Pay only to widen it.
+              </h2>
+              <p className="text-muted-foreground text-body mt-4 max-w-[50ch]">
+                Entries and words are unlimited on every plan, and reading or
+                editing what you wrote never costs anything. Every plan includes
+                automatic encrypted cloud backup. Paid plans add a longer
+                backfill, more photo storage, encrypted sync across multiple
+                devices, more notebooks, and letters to your future self.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild size="lg" className="h-11 px-5">
+                  <a href={ctaHref}>Start free</a>
+                </Button>
+                <Button asChild variant="outline" size="lg" className="h-11 px-5">
+                  <Link href="/pricing">Compare plans</Link>
+                </Button>
+              </div>
+            </div>
+            <dl className="border-border grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border">
+              {[
+                { term: "Plans", def: "Free · Plus · Pro" },
+                { term: "Free backfill", def: "14 days" },
+                { term: "Plus", def: "$4.99 / mo" },
+                { term: "Pro", def: "$9.99 / mo" },
+              ].map((item) => (
+                <div key={item.term} className="bg-card p-4">
+                  <dt className="text-readout text-muted-foreground m-0">
+                    {item.term}
+                  </dt>
+                  <dd className="text-foreground mt-1 m-0 font-serif text-title tabular-nums">
+                    {item.def}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-border/70 bg-background/60 border-t pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        <div className="text-muted-foreground mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 text-xs sm:flex-row sm:gap-0 sm:px-6">
-          <p className="order-2 text-center sm:order-1 sm:text-left">
-            © 2026 withink. All rights reserved.
-          </p>
-          <div className="order-1 flex flex-wrap justify-center gap-x-4 gap-y-1 sm:order-2 sm:gap-x-6 sm:gap-y-0">
-            <Link
-              href="/about"
-              className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded p-0.5 px-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              About Us
-            </Link>
-            <Link
-              href="/contact"
-              className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded p-0.5 px-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Contact Us
-            </Link>
-            <Link
-              href="/terms"
-              className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded p-0.5 px-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Terms of Service
-            </Link>
-            <Link
-              href="/privacy"
-              className="hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded p-0.5 px-2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Privacy Philosophy
-            </Link>
+      <SiteFooter
+        ctaHref={ctaHref}
+        finale={
+          <div className="relative mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
+            <div className="relative overflow-hidden rounded-xl border border-border bg-card px-6 py-14 text-center md:px-12 md:py-20">
+              <div
+                aria-hidden="true"
+                className="almanac-field pointer-events-none absolute inset-0"
+              />
+              <div className="relative mx-auto max-w-2xl">
+                <StarGlyph className="text-accent mx-auto h-5 w-5" />
+                <h2 className="text-hero text-foreground mt-5">
+                  Begin with tonight.
+                </h2>
+                <p className="text-muted-foreground text-body-large mt-4">
+                  One page for today, encrypted on your device. The rest of the
+                  year takes care of itself.
+                </p>
+                <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                  <Button
+                    asChild
+                    className="bg-accent [color:var(--accent-foreground)] hover:opacity-90 h-12 px-6 text-body"
+                    size="lg"
+                  >
+                    <a href={ctaHref}>
+                      Open your journal
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </a>
+                  </Button>
+                  <Link
+                    href="/faq"
+                    className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-12 items-center rounded-md px-2 text-body font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                  >
+                    Questions first?
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </footer>
-
-      {/* Overlays (Radix-owned: focus trap, Escape, scroll lock) */}
-      <KeepsakeLightbox
-        photos={polaroids}
-        index={lightboxIndex}
-        onIndexChange={setLightboxIndex}
-      />
-      <DayVignetteDialog
-        day={vignetteDay}
-        vignette={openVignette?.vignette ?? null}
-        moodLabel={vignetteMood?.label ?? null}
-        moodBadgeClass={vignetteMood?.bgClass ?? null}
-        onClose={() => setVignetteDay(null)}
+        }
       />
     </div>
   );

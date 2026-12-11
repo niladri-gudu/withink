@@ -1,71 +1,47 @@
-import { Card } from "@withink/ui/card";
 import { Skeleton } from "@withink/ui/skeleton";
 
-import {
-  PageLoadingHeader,
-  PageLoadingShell,
-} from "@/features/app-shell/components/page-loading";
+import { PageHeaderSkeleton } from "@/features/app-shell/components/page-loading";
 
+/**
+ * Route skeleton for Insights. It mirrors the loaded composition exactly —
+ * instrument header, one ruled four-stat readout, then three chart bands — so
+ * nothing jumps when the real page settles.
+ */
 export default function InsightsLoading() {
   return (
-    <PageLoadingShell>
-      <PageLoadingHeader
+    <div className="w-full space-y-10" aria-busy="true">
+      <PageHeaderSkeleton
         runningHead="Insights"
-        eyebrow="a quiet look at your year"
         title="Private"
         accent="insights."
-        description="A calm, private analysis of your writing patterns and moods. These statistics remain entirely local to your account."
+        description="A calm, private reading of your writing patterns and moods. These statistics remain entirely local to your account."
       />
 
-      {/* Four stat cards */}
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card
-            key={i}
-            className="border-border/60 bg-card/60 relative space-y-4 overflow-hidden rounded-2xl border p-6 shadow-sm"
-          >
-            <Skeleton className="h-9 w-9 rounded-xl" />
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-8 w-16" />
-              <Skeleton className="h-3 w-20" />
+      <div aria-hidden="true" className="space-y-10">
+        <div className="border-border grid grid-cols-1 border-b md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="py-4 pl-4 sm:py-5 sm:pl-5">
+              <Skeleton className="h-2.5 w-24 rounded-sm" />
+              <Skeleton className="mt-3 h-7 w-16 rounded-sm" />
             </div>
-          </Card>
-        ))}
-      </section>
-
-      {/* Heatmap */}
-      <section className="space-y-4">
-        <div className="space-y-1">
-          <Skeleton className="h-5 w-52" />
-          <Skeleton className="h-4 w-80 max-w-full" />
+          ))}
         </div>
-        <Card className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border p-6 shadow-sm">
-          <div className="flex flex-wrap gap-1">
-            {Array.from({ length: 120 }).map((_, i) => (
-              <Skeleton key={i} className="h-3.5 w-3.5 rounded-sm" />
-            ))}
+
+        {[280, 220, 200].map((height, index) => (
+          <div key={index} className="space-y-5">
+            <div className="space-y-3">
+              <Skeleton className="h-5 w-52 rounded-sm" />
+              <Skeleton className="h-3.5 w-80 max-w-full rounded-sm" />
+              <div className="bg-border h-px w-full" />
+              <Skeleton className="h-2.5 w-48 rounded-sm" />
+            </div>
+            <Skeleton
+              className="rounded-sm"
+              style={{ height: `${height}px` }}
+            />
           </div>
-        </Card>
-      </section>
-
-      {/* Mood patterns */}
-      <section className="space-y-4">
-        <Skeleton className="h-5 w-64" />
-        <Card className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border p-6 shadow-sm md:p-8">
-          <Skeleton className="h-56 w-full rounded-lg" />
-        </Card>
-      </section>
-
-      {/* Word count + activity */}
-      <section className="grid gap-6 md:grid-cols-3">
-        <Card className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border p-6 shadow-sm md:col-span-2">
-          <Skeleton className="h-48 w-full rounded-lg" />
-        </Card>
-        <Card className="border-border/60 bg-card/60 relative overflow-hidden rounded-2xl border p-6 shadow-sm">
-          <Skeleton className="h-48 w-full rounded-lg" />
-        </Card>
-      </section>
-    </PageLoadingShell>
+        ))}
+      </div>
+    </div>
   );
 }

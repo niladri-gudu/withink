@@ -1,409 +1,504 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-08-12T00:00:00.000Z",
-  "title": "Design System: Withink",
+  "generatedAt": "2026-11-28T00:00:00.000Z",
+  "title": "Design System: Withink — Meridian",
+  "description": "A private observatory for the days of your life. Deep indigo night and porcelain daylight, moon-ivory ink, one star-gold accent, aurora cyan reserved for measurement, and plotted traces instead of dashboard cards.",
   "extensions": {
     "colorMeta": {
-      "warm-ivory": {
+      "daylight-ground": {
         "role": "background",
-        "displayName": "Warm Ivory",
-        "canonical": "oklch(0.98 0.015 76)",
-        "purpose": "Light-mode page background — cream paper.",
+        "displayName": "Daylight Ground",
+        "canonical": "oklch(0.972 0.006 250)",
+        "purpose": "Light-mode page background — cool porcelain, the default daylight sky.",
         "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.40 0.02 76)",
-          "oklch(0.52 0.02 76)",
-          "oklch(0.64 0.02 76)",
-          "oklch(0.76 0.018 76)",
-          "oklch(0.86 0.016 76)",
-          "oklch(0.93 0.016 76)",
-          "oklch(0.98 0.015 76)"
+          "oklch(0.30 0.012 250)",
+          "oklch(0.42 0.011 250)",
+          "oklch(0.54 0.01 250)",
+          "oklch(0.66 0.009 250)",
+          "oklch(0.78 0.008 250)",
+          "oklch(0.86 0.007 250)",
+          "oklch(0.92 0.006 250)",
+          "oklch(0.972 0.006 250)"
         ]
       },
-      "soft-white": {
+      "daylight-surface": {
         "role": "surface",
-        "displayName": "Soft White",
-        "canonical": "oklch(0.99 0.005 76)",
-        "purpose": "Card and popover paper surface (light).",
+        "displayName": "Daylight Surface",
+        "canonical": "oklch(0.995 0.002 250)",
+        "purpose": "Card, popover and observation-plate surface (light).",
         "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.41 0.02 76)",
-          "oklch(0.53 0.02 76)",
-          "oklch(0.65 0.015 76)",
-          "oklch(0.77 0.012 76)",
-          "oklch(0.87 0.008 76)",
-          "oklch(0.94 0.006 76)",
-          "oklch(0.99 0.005 76)"
+          "oklch(0.32 0.008 250)",
+          "oklch(0.44 0.007 250)",
+          "oklch(0.56 0.006 250)",
+          "oklch(0.68 0.005 250)",
+          "oklch(0.80 0.004 250)",
+          "oklch(0.88 0.003 250)",
+          "oklch(0.94 0.002 250)",
+          "oklch(0.995 0.002 250)"
         ]
       },
-      "warm-sand": {
+      "daylight-raised": {
         "role": "secondary",
-        "displayName": "Warm Sand",
-        "canonical": "oklch(0.94 0.015 76)",
-        "purpose": "Secondary/muted surfaces and hover fills (light).",
+        "displayName": "Daylight Raised",
+        "canonical": "oklch(0.944 0.006 250)",
+        "purpose": "Secondary and muted fills, hover surfaces (light) — secondary and muted share this value.",
         "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.40 0.02 76)",
-          "oklch(0.52 0.02 76)",
-          "oklch(0.64 0.018 76)",
-          "oklch(0.76 0.016 76)",
-          "oklch(0.86 0.015 76)",
-          "oklch(0.92 0.015 76)",
-          "oklch(0.94 0.015 76)"
+          "oklch(0.30 0.012 250)",
+          "oklch(0.41 0.011 250)",
+          "oklch(0.53 0.01 250)",
+          "oklch(0.65 0.009 250)",
+          "oklch(0.76 0.008 250)",
+          "oklch(0.85 0.007 250)",
+          "oklch(0.90 0.006 250)",
+          "oklch(0.944 0.006 250)"
         ]
       },
-      "warm-gray": {
-        "role": "border",
-        "displayName": "Warm Gray",
-        "canonical": "oklch(0.9 0.015 76)",
-        "purpose": "Hairline borders and input strokes (light).",
-        "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.41 0.018 76)",
-          "oklch(0.53 0.016 76)",
-          "oklch(0.65 0.015 76)",
-          "oklch(0.77 0.015 76)",
-          "oklch(0.86 0.015 76)",
-          "oklch(0.90 0.015 76)",
-          "oklch(0.93 0.015 76)"
-        ]
-      },
-      "dark-brown": {
+      "indigo-ink": {
         "role": "primary",
-        "displayName": "Dark Brown Ink",
-        "canonical": "oklch(0.24 0.03 55)",
-        "purpose": "Primary text and primary button fill (light).",
+        "displayName": "Indigo Ink",
+        "canonical": "oklch(0.215 0.031 268)",
+        "purpose": "Daylight primary text and primary button fill.",
         "tonalRamp": [
-          "oklch(0.18 0.03 55)",
-          "oklch(0.24 0.03 55)",
-          "oklch(0.30 0.03 55)",
-          "oklch(0.37 0.03 55)",
-          "oklch(0.45 0.03 55)",
-          "oklch(0.55 0.03 55)",
-          "oklch(0.68 0.02 55)",
-          "oklch(0.82 0.015 55)"
+          "oklch(0.16 0.024 268)",
+          "oklch(0.215 0.031 268)",
+          "oklch(0.28 0.03 268)",
+          "oklch(0.36 0.029 268)",
+          "oklch(0.45 0.028 268)",
+          "oklch(0.55 0.026 268)",
+          "oklch(0.68 0.022 268)",
+          "oklch(0.82 0.016 268)"
         ]
       },
-      "muted-brown": {
+      "indigo-muted": {
         "role": "muted",
-        "displayName": "Muted Brown",
-        "canonical": "oklch(0.45 0.02 60)",
-        "purpose": "Secondary text, captions, placeholders (light).",
+        "displayName": "Indigo Muted",
+        "canonical": "oklch(0.455 0.022 260)",
+        "purpose": "Secondary text, captions, descriptions (light).",
         "tonalRamp": [
-          "oklch(0.24 0.02 60)",
-          "oklch(0.32 0.02 60)",
-          "oklch(0.45 0.02 60)",
-          "oklch(0.54 0.02 60)",
-          "oklch(0.63 0.02 60)",
-          "oklch(0.73 0.018 60)",
-          "oklch(0.83 0.016 60)",
-          "oklch(0.92 0.015 60)"
+          "oklch(0.24 0.022 260)",
+          "oklch(0.33 0.022 260)",
+          "oklch(0.40 0.022 260)",
+          "oklch(0.455 0.022 260)",
+          "oklch(0.54 0.021 260)",
+          "oklch(0.66 0.019 260)",
+          "oklch(0.79 0.016 260)",
+          "oklch(0.91 0.012 260)"
         ]
       },
-      "warm-amber": {
-        "role": "accent",
-        "displayName": "Warm Amber",
-        "canonical": "oklch(0.78 0.12 75)",
-        "purpose": "The only accent: selection, caret, interactive hover, blockquote rail (light).",
-        "tonalRamp": [
-          "oklch(0.35 0.10 75)",
-          "oklch(0.45 0.11 75)",
-          "oklch(0.55 0.12 75)",
-          "oklch(0.64 0.12 75)",
-          "oklch(0.70 0.12 75)",
-          "oklch(0.74 0.12 75)",
-          "oklch(0.78 0.12 75)",
-          "oklch(0.85 0.10 75)"
-        ]
-      },
-      "muted-terracotta": {
-        "role": "destructive",
-        "displayName": "Muted Terracotta",
-        "canonical": "oklch(0.6 0.14 25)",
-        "purpose": "The only danger color and the angry mood (light).",
-        "tonalRamp": [
-          "oklch(0.30 0.12 25)",
-          "oklch(0.40 0.13 25)",
-          "oklch(0.48 0.14 25)",
-          "oklch(0.54 0.14 25)",
-          "oklch(0.60 0.14 25)",
-          "oklch(0.68 0.12 25)",
-          "oklch(0.78 0.10 25)",
-          "oklch(0.88 0.07 25)"
-        ]
-      },
-      "sidebar-ivory": {
-        "role": "surface",
-        "displayName": "Sidebar Ivory",
-        "canonical": "oklch(0.96 0.015 76)",
-        "purpose": "Notebook-margin sidebar surface (light).",
-        "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.41 0.02 76)",
-          "oklch(0.53 0.02 76)",
-          "oklch(0.65 0.018 76)",
-          "oklch(0.77 0.016 76)",
-          "oklch(0.87 0.015 76)",
-          "oklch(0.93 0.015 76)",
-          "oklch(0.96 0.015 76)"
-        ]
-      },
-      "sidebar-sand": {
-        "role": "accent",
-        "displayName": "Sidebar Sand",
-        "canonical": "oklch(0.92 0.015 76)",
-        "purpose": "Sidebar active/hover item fill (light).",
-        "tonalRamp": [
-          "oklch(0.30 0.02 76)",
-          "oklch(0.41 0.02 76)",
-          "oklch(0.53 0.02 76)",
-          "oklch(0.65 0.018 76)",
-          "oklch(0.77 0.016 76)",
-          "oklch(0.86 0.015 76)",
-          "oklch(0.92 0.015 76)",
-          "oklch(0.95 0.015 76)"
-        ]
-      },
-      "warm-charcoal": {
-        "role": "background",
-        "displayName": "Warm Charcoal",
-        "canonical": "oklch(0.18 0.01 70)",
-        "purpose": "Dark-mode background — quiet library, soft black.",
-        "tonalRamp": [
-          "oklch(0.15 0.01 70)",
-          "oklch(0.18 0.01 70)",
-          "oklch(0.22 0.01 70)",
-          "oklch(0.28 0.01 70)",
-          "oklch(0.36 0.01 70)",
-          "oklch(0.46 0.01 70)",
-          "oklch(0.60 0.01 70)",
-          "oklch(0.76 0.01 70)"
-        ]
-      },
-      "charcoal-card": {
-        "role": "surface",
-        "displayName": "Charcoal Card",
-        "canonical": "oklch(0.22 0.01 70)",
-        "purpose": "Card and popover surface (dark).",
-        "tonalRamp": [
-          "oklch(0.18 0.01 70)",
-          "oklch(0.22 0.01 70)",
-          "oklch(0.26 0.01 70)",
-          "oklch(0.32 0.01 70)",
-          "oklch(0.40 0.01 70)",
-          "oklch(0.50 0.01 70)",
-          "oklch(0.63 0.01 70)",
-          "oklch(0.78 0.01 70)"
-        ]
-      },
-      "charcoal-sand": {
-        "role": "secondary",
-        "displayName": "Charcoal Sand",
-        "canonical": "oklch(0.25 0.01 70)",
-        "purpose": "Secondary/muted surfaces and hover fills (dark).",
-        "tonalRamp": [
-          "oklch(0.20 0.01 70)",
-          "oklch(0.25 0.01 70)",
-          "oklch(0.29 0.01 70)",
-          "oklch(0.35 0.01 70)",
-          "oklch(0.43 0.01 70)",
-          "oklch(0.53 0.01 70)",
-          "oklch(0.65 0.01 70)",
-          "oklch(0.80 0.01 70)"
-        ]
-      },
-      "charcoal-line": {
+      "porcelain-line": {
         "role": "border",
-        "displayName": "Charcoal Line",
-        "canonical": "oklch(0.28 0.01 70)",
-        "purpose": "Hairline borders and input strokes (dark).",
+        "displayName": "Porcelain Line",
+        "canonical": "oklch(0.895 0.008 255)",
+        "purpose": "Hairline borders (light); input stroke is the marginally darker oklch(0.885 0.008 255).",
         "tonalRamp": [
-          "oklch(0.22 0.01 70)",
-          "oklch(0.28 0.01 70)",
-          "oklch(0.32 0.01 70)",
-          "oklch(0.38 0.01 70)",
-          "oklch(0.46 0.01 70)",
-          "oklch(0.56 0.01 70)",
-          "oklch(0.68 0.01 70)",
-          "oklch(0.82 0.01 70)"
+          "oklch(0.30 0.012 255)",
+          "oklch(0.41 0.012 255)",
+          "oklch(0.53 0.011 255)",
+          "oklch(0.65 0.01 255)",
+          "oklch(0.77 0.009 255)",
+          "oklch(0.84 0.008 255)",
+          "oklch(0.895 0.008 255)",
+          "oklch(0.95 0.006 255)"
         ]
       },
-      "warm-cream": {
+      "bronze-light": {
+        "role": "accent",
+        "displayName": "Bronze Light",
+        "canonical": "oklch(0.46 0.1 78)",
+        "purpose": "Daylight accent and focus ring — selection, caret, interactive borders, the Star Gold preset; ≥4.5:1 on ground.",
+        "tonalRamp": [
+          "oklch(0.30 0.09 78)",
+          "oklch(0.38 0.095 78)",
+          "oklch(0.46 0.1 78)",
+          "oklch(0.54 0.1 78)",
+          "oklch(0.63 0.095 78)",
+          "oklch(0.72 0.09 78)",
+          "oklch(0.81 0.08 78)",
+          "oklch(0.90 0.06 78)"
+        ]
+      },
+      "data-daylight": {
+        "role": "data",
+        "displayName": "Daylight Data",
+        "canonical": "oklch(0.45 0.085 210)",
+        "purpose": "Plotted values and traces (light) — measurement colour, never decoration.",
+        "tonalRamp": [
+          "oklch(0.28 0.075 210)",
+          "oklch(0.36 0.08 210)",
+          "oklch(0.45 0.085 210)",
+          "oklch(0.53 0.085 210)",
+          "oklch(0.62 0.082 210)",
+          "oklch(0.72 0.078 210)",
+          "oklch(0.82 0.07 210)",
+          "oklch(0.91 0.05 210)"
+        ]
+      },
+      "success-daylight": {
+        "role": "success",
+        "displayName": "Daylight Success",
+        "canonical": "oklch(0.46 0.09 155)",
+        "purpose": "Saved/complete status (light).",
+        "tonalRamp": [
+          "oklch(0.28 0.08 155)",
+          "oklch(0.37 0.085 155)",
+          "oklch(0.46 0.09 155)",
+          "oklch(0.54 0.09 155)",
+          "oklch(0.63 0.086 155)",
+          "oklch(0.73 0.08 155)",
+          "oklch(0.82 0.07 155)",
+          "oklch(0.91 0.05 155)"
+        ]
+      },
+      "danger-daylight": {
+        "role": "destructive",
+        "displayName": "Daylight Danger",
+        "canonical": "oklch(0.52 0.16 27)",
+        "purpose": "The only danger fill (light); kept rare, destructive actions only.",
+        "tonalRamp": [
+          "oklch(0.30 0.13 27)",
+          "oklch(0.40 0.15 27)",
+          "oklch(0.52 0.16 27)",
+          "oklch(0.60 0.155 27)",
+          "oklch(0.68 0.14 27)",
+          "oklch(0.77 0.11 27)",
+          "oklch(0.85 0.08 27)",
+          "oklch(0.93 0.04 27)"
+        ]
+      },
+      "midnight-ground": {
+        "role": "background",
+        "displayName": "Midnight Ground",
+        "canonical": "oklch(0.155 0.028 268)",
+        "purpose": "Dark-mode page background — deep indigo night, the default sky.",
+        "tonalRamp": [
+          "oklch(0.13 0.026 268)",
+          "oklch(0.155 0.028 268)",
+          "oklch(0.20 0.028 268)",
+          "oklch(0.26 0.027 268)",
+          "oklch(0.34 0.025 268)",
+          "oklch(0.45 0.024 268)",
+          "oklch(0.60 0.021 268)",
+          "oklch(0.78 0.015 268)"
+        ]
+      },
+      "midnight-surface": {
+        "role": "surface",
+        "displayName": "Midnight Surface",
+        "canonical": "oklch(0.198 0.028 268)",
+        "purpose": "Card and observation-plate surface (dark); popover sits a step higher at oklch(0.212 0.028 268).",
+        "tonalRamp": [
+          "oklch(0.15 0.026 268)",
+          "oklch(0.198 0.028 268)",
+          "oklch(0.24 0.027 268)",
+          "oklch(0.30 0.026 268)",
+          "oklch(0.38 0.024 268)",
+          "oklch(0.49 0.022 268)",
+          "oklch(0.63 0.019 268)",
+          "oklch(0.80 0.014 268)"
+        ]
+      },
+      "midnight-raised": {
+        "role": "secondary",
+        "displayName": "Midnight Raised",
+        "canonical": "oklch(0.238 0.026 268)",
+        "purpose": "Secondary and muted fills, hover surfaces (dark) — secondary and muted share this value.",
+        "tonalRamp": [
+          "oklch(0.18 0.025 268)",
+          "oklch(0.238 0.026 268)",
+          "oklch(0.28 0.025 268)",
+          "oklch(0.34 0.024 268)",
+          "oklch(0.42 0.023 268)",
+          "oklch(0.52 0.021 268)",
+          "oklch(0.65 0.018 268)",
+          "oklch(0.81 0.013 268)"
+        ]
+      },
+      "moon-ivory": {
         "role": "primary",
-        "displayName": "Warm Cream",
-        "canonical": "oklch(0.92 0.01 75)",
+        "displayName": "Moon Ivory",
+        "canonical": "oklch(0.945 0.012 88)",
         "purpose": "Dark-mode primary text and primary button fill.",
         "tonalRamp": [
-          "oklch(0.28 0.02 75)",
-          "oklch(0.40 0.02 75)",
-          "oklch(0.52 0.02 75)",
-          "oklch(0.64 0.015 75)",
-          "oklch(0.74 0.012 75)",
-          "oklch(0.83 0.010 75)",
-          "oklch(0.88 0.010 75)",
-          "oklch(0.92 0.01 75)"
+          "oklch(0.30 0.014 88)",
+          "oklch(0.42 0.014 88)",
+          "oklch(0.54 0.013 88)",
+          "oklch(0.66 0.013 88)",
+          "oklch(0.76 0.012 88)",
+          "oklch(0.84 0.012 88)",
+          "oklch(0.90 0.012 88)",
+          "oklch(0.945 0.012 88)"
         ]
       },
-      "muted-cream": {
+      "mist": {
         "role": "muted",
-        "displayName": "Muted Cream",
-        "canonical": "oklch(0.65 0.01 75)",
-        "purpose": "Secondary text, captions, placeholders (dark).",
+        "displayName": "Mist",
+        "canonical": "oklch(0.7 0.02 258)",
+        "purpose": "Secondary text, captions, descriptions (dark).",
         "tonalRamp": [
-          "oklch(0.28 0.02 75)",
-          "oklch(0.38 0.015 75)",
-          "oklch(0.48 0.012 75)",
-          "oklch(0.56 0.010 75)",
-          "oklch(0.65 0.01 75)",
-          "oklch(0.72 0.01 75)",
-          "oklch(0.80 0.01 75)",
-          "oklch(0.88 0.01 75)"
+          "oklch(0.32 0.022 258)",
+          "oklch(0.40 0.022 258)",
+          "oklch(0.48 0.022 258)",
+          "oklch(0.56 0.021 258)",
+          "oklch(0.63 0.021 258)",
+          "oklch(0.70 0.02 258)",
+          "oklch(0.79 0.018 258)",
+          "oklch(0.88 0.014 258)"
         ]
       },
-      "night-amber": {
+      "night-border": {
+        "role": "border",
+        "displayName": "Night Border",
+        "canonical": "oklch(0.305 0.024 268)",
+        "purpose": "Hairline borders (dark); input stroke is oklch(0.315 0.024 268).",
+        "tonalRamp": [
+          "oklch(0.22 0.022 268)",
+          "oklch(0.28 0.023 268)",
+          "oklch(0.305 0.024 268)",
+          "oklch(0.36 0.024 268)",
+          "oklch(0.44 0.023 268)",
+          "oklch(0.55 0.021 268)",
+          "oklch(0.68 0.018 268)",
+          "oklch(0.82 0.013 268)"
+        ]
+      },
+      "star-gold": {
         "role": "accent",
-        "displayName": "Night Amber",
-        "canonical": "oklch(0.7 0.1 75)",
-        "purpose": "The only accent (dark) — softened lamp glow.",
+        "displayName": "Star Gold",
+        "canonical": "oklch(0.835 0.115 84)",
+        "purpose": "Dark-mode accent and focus ring — high-contrast gold on the night ground; the free accent preset.",
         "tonalRamp": [
-          "oklch(0.30 0.08 75)",
-          "oklch(0.40 0.09 75)",
-          "oklch(0.49 0.10 75)",
-          "oklch(0.56 0.10 75)",
-          "oklch(0.63 0.10 75)",
-          "oklch(0.70 0.10 75)",
-          "oklch(0.76 0.09 75)",
-          "oklch(0.84 0.08 75)"
+          "oklch(0.32 0.09 84)",
+          "oklch(0.44 0.10 84)",
+          "oklch(0.56 0.105 84)",
+          "oklch(0.66 0.11 84)",
+          "oklch(0.74 0.112 84)",
+          "oklch(0.835 0.115 84)",
+          "oklch(0.89 0.10 84)",
+          "oklch(0.94 0.07 84)"
         ]
       },
-      "night-terracotta": {
+      "aurora-cyan": {
+        "role": "data",
+        "displayName": "Aurora Cyan",
+        "canonical": "oklch(0.78 0.09 195)",
+        "purpose": "Plotted values and traces (dark) — measurement colour, never decoration.",
+        "tonalRamp": [
+          "oklch(0.32 0.07 195)",
+          "oklch(0.42 0.08 195)",
+          "oklch(0.52 0.085 195)",
+          "oklch(0.61 0.087 195)",
+          "oklch(0.70 0.088 195)",
+          "oklch(0.78 0.09 195)",
+          "oklch(0.85 0.08 195)",
+          "oklch(0.92 0.05 195)"
+        ]
+      },
+      "success-dark": {
+        "role": "success",
+        "displayName": "Night Success",
+        "canonical": "oklch(0.78 0.09 155)",
+        "purpose": "Saved/complete status (dark).",
+        "tonalRamp": [
+          "oklch(0.32 0.07 155)",
+          "oklch(0.42 0.08 155)",
+          "oklch(0.52 0.085 155)",
+          "oklch(0.61 0.087 155)",
+          "oklch(0.70 0.088 155)",
+          "oklch(0.78 0.09 155)",
+          "oklch(0.85 0.08 155)",
+          "oklch(0.92 0.05 155)"
+        ]
+      },
+      "danger-dark": {
         "role": "destructive",
-        "displayName": "Night Terracotta",
-        "canonical": "oklch(0.55 0.1 25)",
-        "purpose": "The only danger color (dark).",
+        "displayName": "Night Danger",
+        "canonical": "oklch(0.68 0.15 28)",
+        "purpose": "The only danger fill (dark); kept rare, destructive actions only.",
         "tonalRamp": [
-          "oklch(0.26 0.09 25)",
-          "oklch(0.36 0.10 25)",
-          "oklch(0.44 0.10 25)",
-          "oklch(0.49 0.10 25)",
-          "oklch(0.55 0.10 25)",
-          "oklch(0.63 0.09 25)",
-          "oklch(0.74 0.08 25)",
-          "oklch(0.86 0.06 25)"
+          "oklch(0.34 0.12 28)",
+          "oklch(0.44 0.13 28)",
+          "oklch(0.54 0.14 28)",
+          "oklch(0.61 0.145 28)",
+          "oklch(0.68 0.15 28)",
+          "oklch(0.76 0.13 28)",
+          "oklch(0.84 0.1 28)",
+          "oklch(0.92 0.05 28)"
         ]
       },
-      "sidebar-charcoal": {
+      "meridian-daylight": {
+        "role": "structure",
+        "displayName": "Meridian Line (Daylight)",
+        "canonical": "oklch(0.82 0.01 255)",
+        "purpose": "Daylight 1px meridian hairline at the rail and margin; the tick colour is oklch(0.71 0.012 255).",
+        "tonalRamp": [
+          "oklch(0.40 0.01 255)",
+          "oklch(0.50 0.01 255)",
+          "oklch(0.60 0.01 255)",
+          "oklch(0.68 0.01 255)",
+          "oklch(0.74 0.01 255)",
+          "oklch(0.82 0.01 255)",
+          "oklch(0.89 0.008 255)",
+          "oklch(0.95 0.006 255)"
+        ]
+      },
+      "meridian-dark": {
+        "role": "structure",
+        "displayName": "Meridian Line (Midnight)",
+        "canonical": "oklch(0.335 0.024 268)",
+        "purpose": "Midnight 1px meridian hairline at the rail and margin; the tick colour is oklch(0.43 0.022 268).",
+        "tonalRamp": [
+          "oklch(0.24 0.022 268)",
+          "oklch(0.28 0.023 268)",
+          "oklch(0.335 0.024 268)",
+          "oklch(0.40 0.024 268)",
+          "oklch(0.48 0.023 268)",
+          "oklch(0.58 0.021 268)",
+          "oklch(0.70 0.018 268)",
+          "oklch(0.84 0.013 268)"
+        ]
+      },
+      "sidebar-daylight": {
         "role": "surface",
-        "displayName": "Sidebar Charcoal",
-        "canonical": "oklch(0.15 0.01 70)",
-        "purpose": "Notebook-margin sidebar surface (dark).",
+        "displayName": "Rail Surface (Daylight)",
+        "canonical": "oklch(0.958 0.006 250)",
+        "purpose": "Collapsible meridian rail surface (light); active item is oklch(0.928 0.008 252).",
         "tonalRamp": [
-          "oklch(0.13 0.01 70)",
-          "oklch(0.15 0.01 70)",
-          "oklch(0.19 0.01 70)",
-          "oklch(0.25 0.01 70)",
-          "oklch(0.33 0.01 70)",
-          "oklch(0.43 0.01 70)",
-          "oklch(0.56 0.01 70)",
-          "oklch(0.72 0.01 70)"
+          "oklch(0.32 0.011 250)",
+          "oklch(0.44 0.01 250)",
+          "oklch(0.56 0.009 250)",
+          "oklch(0.68 0.008 250)",
+          "oklch(0.78 0.007 250)",
+          "oklch(0.86 0.006 250)",
+          "oklch(0.91 0.006 250)",
+          "oklch(0.958 0.006 250)"
         ]
       },
-      "sidebar-charcoal-sand": {
-        "role": "accent",
-        "displayName": "Sidebar Charcoal Sand",
-        "canonical": "oklch(0.22 0.01 70)",
-        "purpose": "Sidebar active/hover item fill (dark).",
+      "sidebar-midnight": {
+        "role": "surface",
+        "displayName": "Rail Surface (Midnight)",
+        "canonical": "oklch(0.132 0.026 268)",
+        "purpose": "Collapsible meridian rail surface (dark); active item is oklch(0.212 0.026 268).",
         "tonalRamp": [
-          "oklch(0.17 0.01 70)",
-          "oklch(0.22 0.01 70)",
-          "oklch(0.26 0.01 70)",
-          "oklch(0.32 0.01 70)",
-          "oklch(0.40 0.01 70)",
-          "oklch(0.50 0.01 70)",
-          "oklch(0.63 0.01 70)",
-          "oklch(0.78 0.01 70)"
+          "oklch(0.11 0.024 268)",
+          "oklch(0.132 0.026 268)",
+          "oklch(0.17 0.026 268)",
+          "oklch(0.23 0.025 268)",
+          "oklch(0.31 0.024 268)",
+          "oklch(0.42 0.022 268)",
+          "oklch(0.56 0.019 268)",
+          "oklch(0.74 0.014 268)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Hero moments — landing headlines, brand moments.",
-        "fontFamily": "EB Garamond, Georgia, Cambria, serif"
+        "purpose": "Marketing hero headlines — Literata, clamp 2.75–5rem, weight 600, -0.03em.",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
       },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Hero-to-heading landing copy.",
-        "fontFamily": "EB Garamond, Georgia, Cambria, serif"
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Landing and page openings — Literata, clamp 2.125–3.5rem, -0.025em.",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
+      },
+      "h1": {
+        "displayName": "H1",
+        "purpose": "Page title — Literata, clamp 1.875–2.75rem, -0.02em.",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
+      },
+      "h2": {
+        "displayName": "H2",
+        "purpose": "Section heading — Literata, clamp 1.5–2rem, -0.015em.",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
+      },
+      "h3": {
+        "displayName": "H3",
+        "purpose": "Subheading — Literata, 1.25rem, -0.01em.",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Card titles and UI subheadings.",
-        "fontFamily": "Outfit, ui-sans-serif, system-ui, sans-serif"
+        "purpose": "Plate and card titles — Schibsted Grotesk, 1.0625rem, weight 600.",
+        "fontFamily": "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Supporting intro copy — Schibsted Grotesk, 1rem, muted ink.",
+        "fontFamily": "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Default text, reading column ~65–75ch.",
-        "fontFamily": "Outfit, ui-sans-serif, system-ui, sans-serif"
+        "purpose": "Default UI copy — Schibsted Grotesk, 0.9375rem, line 1.6; measure 62–72ch.",
+        "fontFamily": "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Micro-labels, eyebrow text, form labels (uppercase).",
-        "fontFamily": "Outfit, ui-sans-serif, system-ui, sans-serif"
+        "purpose": "Field and control labels — Schibsted Grotesk, 0.6875rem, weight 600, 0.14em uppercase. Never an eyebrow above a heading.",
+        "fontFamily": "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "Instrument readouts: dates, counts, timestamps, plotted values — Spline Sans Mono, 0.6875rem, tabular numerals, 0.08em uppercase.",
+        "fontFamily": "Spline Sans Mono, ui-monospace, SFMono-Regular, monospace"
+      },
+      "journal": {
+        "displayName": "Journal",
+        "purpose": "The entry's reading serif at the user's measure — Literata, default 1.1875rem / 1.75, width 66ch (user 1–1.5rem, 1.5–2 leading).",
+        "fontFamily": "Literata, Georgia, Cambria, serif"
       }
     },
     "shadows": [
       {
-        "name": "shadow-sm",
-        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
-        "purpose": "Quiet resting lift for cards and buttons."
-      },
-      {
         "name": "shadow-md",
         "value": "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-        "purpose": "Interactive card hover — a gentle rise."
+        "purpose": "Interactive plate hover only — plates are flat at rest."
       },
       {
-        "name": "shadow-lg",
-        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1)",
-        "purpose": "Popovers, context menus, dialogs, mobile drawer."
-      },
-      {
-        "name": "editor-image",
-        "value": "0 4px 20px -2px rgba(0, 0, 0, 0.08)",
-        "purpose": "Soft shelf under memory photos in the editor."
+        "name": "none-at-rest",
+        "value": "none",
+        "purpose": "Every plate rests flat on its 1px hairline; a resting shadow is a defect."
       }
     ],
     "motion": [
       {
         "name": "instant",
-        "value": "100ms",
+        "value": "90ms",
         "purpose": "Instant feedback (icon flips, micro-states)."
       },
       {
         "name": "fast",
-        "value": "150ms",
+        "value": "140ms",
         "purpose": "Small state changes, active press."
       },
       {
         "name": "standard",
         "value": "200ms",
-        "purpose": "Default interactive transitions, button hovers."
+        "purpose": "Default interactive transitions on controls."
       },
       {
         "name": "slow",
-        "value": "250ms",
-        "purpose": "Theme/color transitions on containers and copy."
+        "value": "280ms",
+        "purpose": "Ceiling for UI motion; the themed color transition runs 220ms."
       },
       {
         "name": "ease-standard",
-        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
-        "purpose": "Default easing for state transitions."
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "The Meridian easing for state transitions and authored motion."
+      },
+      {
+        "name": "meridian-draw",
+        "value": "900ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "The one authored moment per screen: the meridian draws down (transform/opacity only, skipped under reduced motion)."
+      },
+      {
+        "name": "settle-in",
+        "value": "420ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Plotted nodes and readouts settle into place (transform/opacity only)."
       },
       {
         "name": "view-transition",
-        "value": "200ms cross-fade",
-        "purpose": "Theme switch via View Transition API (skipped under reduced motion)."
+        "value": "200ms fade-out / 260ms fade-in",
+        "purpose": "Theme switch via the View Transition API (skipped under reduced motion)."
       }
     ],
     "breakpoints": [
@@ -418,150 +513,156 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Ink-filled call to action; the single most important action on a screen.",
+      "description": "Ink-filled call to action — indigo ink on daylight, moon ivory at night; the single most important action on a screen.",
       "html": "<button class=\"ds-btn-primary\">Write</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: none; border-radius: 0.5rem; background: var(--color-primary); color: var(--color-primary-foreground); font-family: var(--font-sans); font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: none; border-radius: 0.625rem; background: var(--color-primary); color: var(--color-primary-foreground); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:active { transform: scale(0.985); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.45; pointer-events: none; }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Quiet warm-sand button for Cancel, Back, Close, Skip.",
+      "description": "Raised-surface button for Cancel, Back, Close, Skip.",
       "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: none; border-radius: 0.5rem; background: var(--color-secondary); color: var(--color-secondary-foreground); font-family: var(--font-sans); font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { opacity: 0.95; } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: none; border-radius: 0.625rem; background: var(--color-secondary); color: var(--color-secondary-foreground); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-secondary:hover { background: color-mix(in oklch, var(--color-secondary), transparent 30%); } .ds-btn-secondary:active { transform: scale(0.985); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
     },
     {
       "name": "Outline Button",
       "kind": "button",
       "refersTo": "button-outline",
-      "description": "Transparent fill with a hairline border; fills muted on hover.",
+      "description": "Transparent fill with a 1px hairline that brightens on hover; no shadow.",
       "html": "<button class=\"ds-btn-outline\">Back</button>",
-      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 1px solid var(--color-border); border-radius: 0.5rem; background: transparent; color: var(--color-foreground); font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-outline:hover { background: var(--color-muted); } .ds-btn-outline:active { transform: scale(0.98); } .ds-btn-outline:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--color-border); border-radius: 0.625rem; background: transparent; color: var(--color-foreground); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-outline:hover { border-color: color-mix(in oklch, var(--color-foreground), transparent 60%); background: var(--color-secondary); } .ds-btn-outline:active { transform: scale(0.985); } .ds-btn-outline:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
     },
     {
       "name": "Ghost Button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Low-priority action; almost invisible until hovered.",
+      "description": "Low-priority action; a secondary fill appears only on hover.",
       "html": "<button class=\"ds-btn-ghost\">Skip</button>",
-      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: none; border-radius: 0.5rem; background: transparent; color: var(--color-foreground); font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-ghost:hover { background: var(--color-muted); } .ds-btn-ghost:active { transform: scale(0.98); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: none; border-radius: 0.625rem; background: transparent; color: var(--color-foreground); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-ghost:hover { background: var(--color-secondary); } .ds-btn-ghost:active { transform: scale(0.985); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
     },
     {
       "name": "Danger Button",
       "kind": "button",
       "refersTo": "button-destructive",
-      "description": "Terracotta fill for destructive actions; kept rare.",
+      "description": "Danger fill for destructive actions; kept rare.",
       "html": "<button class=\"ds-btn-danger\">Delete</button>",
-      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: none; border-radius: 0.5rem; background: var(--color-destructive); color: var(--color-destructive-foreground); font-family: var(--font-sans); font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-danger:hover { opacity: 0.9; } .ds-btn-danger:active { transform: scale(0.98); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: none; border-radius: 0.625rem; background: var(--color-destructive); color: var(--color-destructive-foreground); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-danger:hover { opacity: 0.9; } .ds-btn-danger:active { transform: scale(0.985); } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
     },
     {
       "name": "Text Input",
       "kind": "input",
       "refersTo": "input",
-      "description": "Translucent paper field with a warm-gray hairline; ink ring on focus.",
+      "description": "Card-toned field with a hairline that brightens on hover and takes an accent border plus 2px ring on focus.",
       "html": "<label class=\"ds-field\">Email address <input class=\"ds-input\" type=\"text\" placeholder=\"you@example.com\" /></label>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-sans); font-size: 13px; font-weight: 500; color: var(--color-foreground); } .ds-input { height: 44px; width: 100%; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 0.5rem; background: var(--color-card); color: var(--color-foreground); font-family: var(--font-sans); font-size: 14px; transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-input::placeholder { color: var(--color-muted-foreground); opacity: 0.6; } .ds-input:focus-visible { outline: none; border-color: var(--color-ring); box-shadow: 0 0 0 2px var(--color-ring), 0 0 0 4px var(--color-background); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; color: var(--color-foreground); } .ds-input { height: 44px; width: 100%; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: 0.625rem; background: color-mix(in oklch, var(--color-card), transparent 30%); color: var(--color-foreground); font-family: var(--font-sans); font-size: 0.875rem; transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-input::placeholder { color: color-mix(in oklch, var(--color-muted-foreground), transparent 20%); } .ds-input:hover { border-color: color-mix(in oklch, var(--color-foreground), transparent 75%); } .ds-input:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-ring), 0 0 0 4px var(--color-background); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
     },
     {
       "name": "Textarea",
       "kind": "input",
       "refersTo": "input",
-      "description": "Generous writing field that resizes vertically.",
+      "description": "Writing field at the user's measure; resizes vertically.",
       "html": "<textarea class=\"ds-textarea\" placeholder=\"Write your reflection here...\"></textarea>",
-      "css": ".ds-textarea { min-height: 112px; width: 100%; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: 0.5rem; background: var(--color-card); color: var(--color-foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.625; resize: vertical; transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-textarea::placeholder { color: var(--color-muted-foreground); opacity: 0.6; } .ds-textarea:focus-visible { outline: none; border-color: var(--color-ring); box-shadow: 0 0 0 2px var(--color-ring), 0 0 0 4px var(--color-background); }"
+      "css": ".ds-textarea { min-height: 112px; width: 100%; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: 0.625rem; background: color-mix(in oklch, var(--color-card), transparent 30%); color: var(--color-foreground); font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.6; resize: vertical; transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-textarea::placeholder { color: color-mix(in oklch, var(--color-muted-foreground), transparent 20%); } .ds-textarea:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-ring), 0 0 0 4px var(--color-background); }"
     },
     {
-      "name": "Card",
+      "name": "Observation Plate",
       "kind": "card",
       "refersTo": "card",
-      "description": "Paper sheet on the page: soft surface, hairline border, serif title.",
-      "html": "<div class=\"ds-card\"><h3 class=\"ds-card-title\">Today's Reflection</h3><p class=\"ds-card-desc\">A quiet moment to write.</p><div class=\"ds-card-body\">Your most recent entry appears here.</div></div>",
-      "css": ".ds-card { border: 1px solid var(--color-border); border-radius: 0.75rem; background: var(--color-card); color: var(--color-card-foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); padding: 24px; font-family: var(--font-sans); transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1), border-color 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-card-title { margin: 0 0 4px; font-family: var(--font-serif); font-size: 20px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.25; color: var(--color-foreground); } .ds-card-desc { margin: 0 0 16px; font-size: 14px; color: var(--color-muted-foreground); } .ds-card-body { font-size: 15px; line-height: 1.6; color: var(--color-foreground); }"
+      "description": "A flat surface on a 1px hairline, no shadow at rest, never nested. Serif plate title.",
+      "html": "<div class=\"ds-plate\"><h3 class=\"ds-plate-title\">Today's Observation</h3><p class=\"ds-plate-desc\">A quiet moment to write.</p><div class=\"ds-plate-body\">Your most recent entry appears here.</div></div>",
+      "css": ".ds-plate { border: 1px solid var(--color-border); border-radius: 0.875rem; background: var(--color-card); color: var(--color-card-foreground); padding: 24px; font-family: var(--font-sans); transition: border-color 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-plate-title { margin: 0 0 4px; font-family: var(--font-serif); font-size: 1.25rem; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; color: var(--color-foreground); } .ds-plate-desc { margin: 0 0 16px; font-size: 0.875rem; color: var(--color-muted-foreground); } .ds-plate-body { font-size: 0.9375rem; line-height: 1.6; color: var(--color-foreground); }"
     },
     {
-      "name": "Theme Toggle",
-      "kind": "custom",
+      "name": "Icon Button",
+      "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Ghost icon button whose sun/moon swap as the theme flips.",
-      "html": "<button class=\"ds-theme-toggle\" aria-label=\"Toggle theme\"><svg class=\"ds-sun\" xmlns=\"http://www.w3.org/2000/svg\" width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"></circle><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"></path></svg><svg class=\"ds-moon\" xmlns=\"http://www.w3.org/2000/svg\" width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"></path></svg></button>",
-      "css": ".ds-theme-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 0.5rem; background: transparent; color: var(--color-foreground); cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-theme-toggle:hover { background: var(--color-muted); } .ds-theme-toggle:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; } .ds-sun, .ds-moon { position: absolute; transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-moon { opacity: 0; transform: rotate(90deg) scale(0); } .dark .ds-sun, [data-theme=\"dark\"] .ds-sun { opacity: 0; transform: rotate(-90deg) scale(0); } .dark .ds-moon, [data-theme=\"dark\"] .ds-moon { opacity: 1; transform: rotate(0deg) scale(1); }"
+      "description": "Square icon control; 44px on phones, 36px from md up. Requires an aria-label.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"Toggle theme\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"></path></svg></button>",
+      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: 0.625rem; background: transparent; color: var(--color-foreground); cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); } @media (min-width: 768px) { .ds-icon-btn { width: 36px; height: 36px; } } .ds-icon-btn:hover { background: var(--color-muted); } .ds-icon-btn:active { transform: scale(0.96); } .ds-icon-btn:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }"
     },
     {
-      "name": "Sidebar Nav Item",
+      "name": "Meridian Nav Item",
       "kind": "nav",
       "refersTo": "button-ghost",
-      "description": "Quiet margin navigation; active item gets a sand fill and semibold text.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"></rect><path d=\"M16 2v4M8 2v4M3 10h18\"></path></svg>Entries</a><a class=\"ds-nav-item ds-nav-active\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z\"></path></svg>Today</a></nav>",
-      "css": ".ds-nav { display: flex; flex-direction: column; gap: 4px; padding: 8px; font-family: var(--font-sans); } .ds-nav-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 0.5rem; color: var(--color-muted-foreground); font-size: 14px; cursor: pointer; transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-nav-item:hover { background: var(--color-sidebar-accent); color: var(--color-foreground); } .ds-nav-active { background: var(--color-sidebar-accent); color: var(--color-sidebar-accent-foreground); font-weight: 600; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); } .ds-nav-item:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }"
+      "description": "Rail navigation ruled by the meridian hairline; active item takes the rail-accent fill and semibold ink.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item\">Entries</a><a class=\"ds-nav-item ds-nav-active\">Today</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 4px; padding: 8px; font-family: var(--font-sans); } .ds-nav-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 0.625rem; color: var(--color-muted-foreground); font-size: 0.875rem; cursor: pointer; transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-nav-item:hover { background: var(--color-sidebar-accent); color: var(--color-foreground); } .ds-nav-active { background: var(--color-sidebar-accent); color: var(--color-sidebar-accent-foreground); font-weight: 600; } .ds-nav-item:focus-visible { outline: 2px solid var(--color-sidebar-ring); outline-offset: -2px; }"
     }
   ],
   "narrative": {
-    "northStar": "The Quiet Sanctuary",
-    "overview": "Withink is a private digital sanctuary for reflection — a leather journal in a warm reading room on a rainy Sunday afternoon. The interface does not perform; it recedes. Every screen is tuned for one outcome: the user forgets they are using software and keeps writing. Where productivity tools crowd the page, Withink breathes. Where social apps shout, Withink speaks at a murmur.\n\nThe visual language is warm, calm, minimal, human, and timeless. It is built on two material metaphors that never mix: paper and lamplight. In light mode the world is cream paper, brown ink, and a single warm amber accent — morning sunlight on a notebook. In dark mode it becomes a quiet library after hours: warm charcoal, cream text, and a softer amber glow — no pure black, no neon, no blue glare. The system is explicitly anti-futuristic, anti-corporate, anti-gamified; delight comes from quality (typography, spacing, reliable autosave), never gimmicks.\n\nTwo type families divide the labor cleanly: EB Garamond (serif) carries all display and heading text with a literary, editorial warmth, while Outfit (sans) carries body copy, UI labels, and navigation with quiet legibility. Hierarchy comes from size, weight, and spacing — never from bright color. Motion is fast (100–250ms), gentle, purposeful, and never playful. Buttons settle rather than jump; cards lift only a hairline; the theme change cross-fades like turning a page.",
+    "northStar": "A private observatory for the days of your life.",
+    "overview": "Withink is a zero-knowledge diary whose interface is an instrument for keeping a daily record. The world is deep indigo night and porcelain daylight, moon-ivory ink, a single star-gold accent, and aurora cyan reserved for measurement. Structure is drawn, not decorated: hairline rules, tick marks, tabular numerals, plotted traces. There is no paper, no grain, no notebook, no handwriting, and no card-grid dashboard. The Meridian language replaced the Field Ledger entirely; product truth, encryption, API contracts, autosave and data are unchanged.\n\nTypography divides into three voices with three jobs: Literata carries display, page titles, and the journal itself (warm, sturdy, tight tracking at display sizes, at most one italic accent word per title); Schibsted Grotesk carries the interface — navigation, labels, forms, controls; Spline Sans Mono carries instrument readouts — dates, counts, timestamps, plotted values, tabular and uppercase. Colour is one ground per mode, one ink, one accent, with aurora cyan reserved for measurement. Mood is the only place where colour widens into a scale (ember → slate → neutral → aurora → gold).\n\nLayout is instrument furniture: a 1px meridian line with tick marks rules the navigation rail, entry timelines, and block margins; instrument headers put the title first, then a hairline, then a readout line; observation plates are flat surfaces on 1px hairlines; stat readouts are a mono label above a large tabular number, never a hero-metric card wall. Five skies (Midnight default, Aurora, Ember, Lunar, Dusk) and seven accent presets, including a custom hue, are a core personalization capability persisted before first paint. Motion is one authored moment per screen — the meridian draws down and plotted nodes settle — at 140–280ms on cubic-bezier(0.22, 1, 0.36, 1), transform and opacity only, with reduced motion as a first-class preference.",
     "keyCharacteristics": [
-      "Calm and minimal: generous whitespace, few elements, layouts that breathe (content capped at max-w-5xl, never full-bleed).",
-      "Warm and natural: ivory/charcoal surfaces, brown-ink and cream text, a single amber accent used sparingly.",
-      "Editorial typography: serif headlines (EB Garamond) over sans body (Outfit), hierarchy by size and spacing, not color.",
-      "Depth through hairlines, not shadows: cards are flat at rest, softly lifted only on interaction, shadowed strongly only for overlays.",
-      "Quiet and tactile interactions: fade hovers, a subtle press (scale(0.98)), fast 200ms transitions, View-Transition cross-fade on theme change."
+      "Instrument, not notebook: hairline meridian rules, tick marks, tabular numerals and plotted traces replace paper, grain and card grids.",
+      "Two grounds, one ink, one accent: porcelain daylight and indigo midnight, with a single star-gold accent and aurora cyan kept for measurement.",
+      "Three type voices: Literata for display, titles and the journal; Schibsted Grotesk for interface; Spline Sans Mono for readouts.",
+      "Plates rest flat on a 1px hairline — no shadow at rest, never nested — and stat readouts replace hero-metric card walls.",
+      "Five skies and seven accents (plus a custom hue) are a core, contrast-checked personalization capability applied before first paint.",
+      "One authored motion moment per screen at 140–280ms, transform/opacity only, with reduced motion first-class."
     ],
     "rules": [
       {
         "name": "The One Accent Rule",
-        "body": "Warm amber is the system's only accent color. It appears in ≤5% of any screen: text selection, the caret, an interactive card's hover border, the blockquote rail. No secondary accent is ever introduced.",
+        "body": "A sky contributes exactly one accent (star gold or its own), used for selection, caret, focus ring and interactive borders. Aurora cyan, success and warning are measurement and status colours, never decoration. No second decorative accent is introduced.",
         "section": "colors"
       },
       {
-        "name": "The Low-Strain Rule",
-        "body": "All surfaces and text sit in a warm, low-chroma band. Never ship pure white, pure black, or saturated blue anywhere in either theme — eye comfort is a product feature.",
+        "name": "The No-Paper Rule",
+        "body": "The world is an instrument, not a notebook. Never reintroduce manila, ledger paper, notebook motifs, hand lettering, grain or texture; every structure is a drawn hairline, tick or plot.",
         "section": "colors"
       },
       {
-        "name": "The Serif Headline Rule",
-        "body": "EB Garamond is for display and headings only. Body copy, labels, navigation, and buttons are always Outfit. Never set a paragraph in the serif and never set a label in the serif.",
+        "name": "The Semantic Token Rule",
+        "body": "Never hardcode colours; every surface, ink and rule reads the semantic tokens so that any sky sits under any accent and font choice. Accent pairs stay contrast-checked in both modes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Three Voices Rule",
+        "body": "Literata for display, page titles and the journal; Schibsted Grotesk for interface, labels and controls; Spline Sans Mono for readouts. Readouts are tabular and uppercase; display tracking stays between -0.02 and -0.03em with at most one italic accent word per title.",
         "section": "typography"
       },
       {
-        "name": "The Hierarchy-by-Spacing Rule",
-        "body": "Headings never exceed weight 700, and hierarchy is carried by size and spacing rather than by color or extra-bold weights. Bold is a tool, not an exclamation point.",
+        "name": "The No-Eyebrow Rule",
+        "body": "Never put a kicker or eyebrow above a heading. Metadata goes after the title, below a rule.",
         "section": "typography"
       },
       {
-        "name": "The Breathe Rule",
-        "body": "Never fill empty space and never compress a layout to fit more content. If a screen looks sparse, the answer is better typography and spacing, not more elements.",
+        "name": "The Instrument Header Rule",
+        "body": "A screen opens with title first, then a hairline, then a readout line (date / section / count). Numbers are tabular and the body measure stays 62–72ch.",
         "section": "layout"
       },
       {
-        "name": "The No-Floating-Cards Rule",
-        "body": "Cards at rest are flat paper with a hairline border. Shadows are earned by interaction or by being an overlay; a static card that hovers above the page is a defect.",
+        "name": "The Flat Plate Rule",
+        "body": "An observation plate is a flat surface on a 1px hairline with no shadow at rest; a shadow is earned only by interaction. Plates are never nested, and stat readouts replace card-wall metrics.",
         "section": "elevation"
       },
       {
-        "name": "The 250ms Rule",
-        "body": "All theme/color transitions run at 250ms with standard easing (cubic-bezier(0.4, 0, 0.2, 1)); no transition ever exceeds 300ms. Motion communicates, never entertains.",
+        "name": "The Authored Motion Rule",
+        "body": "One authored moment per screen: the meridian draws down and plotted nodes settle. UI motion stays within 140–280ms on cubic-bezier(0.22, 1, 0.36, 1), transform/opacity only, and reduced motion wins over every authored animation.",
         "section": "elevation"
       },
       {
-        "name": "The Soft Corner Rule",
-        "body": "Sharp 0px corners and exaggerated pill radii are both forbidden. Every control sits somewhere in the 0.375–0.875rem band, or is fully round for a deliberately circular element (avatar, mood dot).",
+        "name": "The Instrument Corner Rule",
+        "body": "Controls sit at 0.375rem, plates at 0.625rem, sheets at 0.875rem; fully round is reserved for status chips and badges. No arbitrary radii outside the token set.",
         "section": "shapes"
       }
     ],
     "dos": [
-      "Do keep every surface and text color in the warm, low-chroma band — no pure white, pure black, or saturated blue.",
-      "Do use EB Garamond for headings and Outfit for body/labels, and let spacing and weight (max 700) carry hierarchy.",
-      "Do let cards rest flat on their hairline border, lifting only on hover and only for real overlays.",
-      "Do keep page content to max-w-5xl and writing to max-w-3xl — whitespace is content.",
-      "Do reserve the amber accent for ≤5% of any screen and reserve terracotta for destructive actions.",
-      "Do keep motion fast (100–250ms, standard easing) and use it to communicate state, never to entertain."
+      "Do read backgrounds, ink, borders and rules from the semantic tokens so every sky, accent and font combination renders correctly.",
+      "Do draw structure with hairline meridian rules, ticks and tabular readouts instead of decoration.",
+      "Do open screens with an instrument header: title, hairline, then a readout line.",
+      "Do keep observation plates flat on a 1px hairline, unnested, with serif plate titles.",
+      "Do keep one authored motion moment per screen within 140–280ms, honoring reduced motion and the device setting.",
+      "Do check accent contrast in both modes and preserve every user reading preference (size, leading, width, density)."
     ],
     "donts": [
-      "Don't add a second accent color, neon tones, or any futuristic/cyberpunk/corporate styling.",
-      "Don't set body text or labels in the serif font.",
-      "Don't float static cards with heavy shadows or let shadows appear without an interaction or overlay reason.",
-      "Don't crowd the page — never fill empty space or compress layouts to fit more content.",
-      "Don't use more than one primary button per section, or use danger styling for non-destructive actions.",
-      "Don't exceed 300ms on any animation or apply it where reduced motion is preferred."
+      "Don't reintroduce manila, ledger paper, notebook motifs, hand lettering or grain.",
+      "Don't put an eyebrow or kicker above a heading.",
+      "Don't use gradient text, decorative glass, coloured left borders, hard offset shadows, or icon+heading+text card grids as page structure.",
+      "Don't hardcode colours or bypass the semantic tokens.",
+      "Don't float rest-state plates with shadows or stack hero-metric cards.",
+      "Don't exceed 280ms on UI motion or hand-colour numbers that should be tabular."
     ]
   }
 }

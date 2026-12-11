@@ -4,7 +4,10 @@ import { z } from "zod";
 
 import { LIMITS } from "@/constants/limits";
 import { env } from "@/config/env";
-import { resolvePlanFromAccount } from "@/features/billing/services/entitlements-service";
+import {
+  EntitlementsService,
+  resolvePlanFromAccount,
+} from "@/features/billing/services/entitlements-service";
 import {
   PLAN_PRODUCTS,
   type ResolvedPlan,
@@ -14,6 +17,7 @@ import {
   BillingNotConfiguredError,
   DodoService,
 } from "@/features/billing/services/dodo-service";
+import { SessionCapService } from "@/features/billing/services/session-cap-service";
 import { getRequestSession } from "@/lib/request-cache";
 import { handleError } from "@/server/errors";
 import { logger } from "@/server/logger";
@@ -197,6 +201,69 @@ export async function getBillingSummaryAction(): Promise<
       "Billing summary failed",
       error instanceof Error ? error : undefined,
     );
+    return { success: false, error: appError.safeMessage };
+  }
+}
+
+export type PlanSnapshot = {
+  plan: ResolvedPlan;
+  backfillDays: number;
+  notebookLimit: number;
+  maxConcurrentSessions: number;
+};
+
+/**
+ * Local-first plan snapshot. Navigation routes render from the on-device
+ * profile; this action refreshes it in the background so plan limits never
+ * need to sit on the first-paint path.
+ */
+export async function getPlanSnapshotAction(): Promise<{
+  success: boolean;
+  data?: PlanSnapshot;
+  error?: string;
+}> {
+  try {
+    const session = await getRequestSession();
+    if (!session) return { success: false, error: "Unauthorized" };
+
+    const entitlements = await EntitlementsService.getEntitlements(
+      session.user.id,
+    );
+    return {
+      success: true,
+      data: {
+        plan: entitlements.plan,
+        backfillDays: entitlements.backfillDays,
+        notebookLimit: entitlements.notebookLimit,
+        maxConcurrentSessions: entitlements.maxConcurrentSessions,
+      },
+    };
+  } catch (error) {
+    const appError = handleError(error);
+    return { success: false, error: appError.safeMessage };
+  }
+}
+
+export type DeviceCountResult = {
+  success: boolean;
+  count?: number;
+  error?: string;
+};
+
+/**
+ * Live signed-in device count for the Settings "Sync & backup" card. The
+ * count only informs copy; it never authorizes anything — the soft-kick in
+ * `SessionCapService` remains the enforcement point.
+ */
+export async function getActiveDeviceCountAction(): Promise<DeviceCountResult> {
+  try {
+    const session = await getRequestSession();
+    if (!session) return { success: false, error: "Unauthorized" };
+
+    const count = await SessionCapService.countActiveSessions(session.user.id);
+    return { success: true, count };
+  } catch (error) {
+    const appError = handleError(error);
     return { success: false, error: appError.safeMessage };
   }
 }

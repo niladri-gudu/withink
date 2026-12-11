@@ -6,7 +6,6 @@ import { handleError } from "@/server/errors";
 import { logger } from "@/server/logger";
 import { rateLimit } from "@/server/rate-limit";
 import { ExportService } from "@/features/export/services/export-service";
-import { LockService } from "@/features/lock/services/lock-service";
 
 /**
  * Streams a complete ZIP backup of the authenticated user's journal.
@@ -30,11 +29,6 @@ export async function GET() {
       "RATE_LIMITED",
       "Export limit reached. Please try again later.",
     );
-  }
-
-  const unlocked = await LockService.isRequestUnlocked(session.user.id);
-  if (!unlocked) {
-    return apiError("LOCKED", "Locked");
   }
 
   try {

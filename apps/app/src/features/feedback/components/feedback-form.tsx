@@ -226,7 +226,7 @@ export function FeedbackForm() {
                   aria-hidden="true"
                   className={cn(
                     "h-4 w-4 shrink-0",
-                    active ? "text-accent" : "text-muted-foreground",
+                    active ? "text-accent-text" : "text-muted-foreground",
                   )}
                 />
                 <span className="min-w-0 flex-1">

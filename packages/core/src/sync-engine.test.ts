@@ -157,4 +157,65 @@ describe("planSyncPull", () => {
     expect(plan.fingerprint).toBe(syncListFingerprint(serverEntries));
     expect(plan.serverDates).toEqual(["2026-11-26", "2026-11-25"]);
   });
+
+  it("prunes a tombstoned date immediately (inside the grace window)", () => {
+    const plan = planSyncPull({
+      ...base,
+      serverEntries: [
+        { date: "2026-11-26", updatedAt: iso(0), deleted: true },
+      ],
+      // Fresh local record, normally protected by the replication grace window.
+      localIndex: [{ date: "2026-11-26", updatedAt: iso(0), v: VERSION }],
+    });
+    expect(plan.pruneDates).toEqual(["2026-11-26"]);
+    expect(plan.fetchDates).toEqual([]);
+    expect(plan.deletedDates).toEqual(["2026-11-26"]);
+  });
+
+  it("never fetches a tombstoned entry", () => {
+    const plan = planSyncPull({
+      ...base,
+      serverEntries: [
+        { date: "2026-11-26", updatedAt: iso(0), deleted: true },
+      ],
+      localIndex: [],
+    });
+    expect(plan.fetchDates).toEqual([]);
+    expect(plan.pruneDates).toEqual([]);
+  });
+
+  it("preserves a pending local edit against a tombstone for conflict resolution", () => {
+    const plan = planSyncPull({
+      ...base,
+      serverEntries: [
+        { date: "2026-11-26", updatedAt: iso(0), deleted: true },
+      ],
+      localIndex: [{ date: "2026-11-26", updatedAt: iso(-500), v: VERSION }],
+      pendingDates: ["2026-11-26"],
+    });
+    expect(plan.pruneDates).toEqual([]);
+    expect(plan.fetchDates).toEqual([]);
+  });
+
+  it("fetches when the revision changed even if timestamps collide", () => {
+    const plan = planSyncPull({
+      ...base,
+      serverEntries: [
+        { date: "2026-11-26", updatedAt: iso(0), rev: 4 },
+      ],
+      localIndex: [{ date: "2026-11-26", updatedAt: iso(0), v: VERSION, rev: 3 }],
+    });
+    expect(plan.fetchDates).toEqual(["2026-11-26"]);
+  });
+
+  it("does not fetch when both timestamp and revision match", () => {
+    const plan = planSyncPull({
+      ...base,
+      serverEntries: [
+        { date: "2026-11-26", updatedAt: iso(0), rev: 4 },
+      ],
+      localIndex: [{ date: "2026-11-26", updatedAt: iso(0), v: VERSION, rev: 4 }],
+    });
+    expect(plan.fetchDates).toEqual([]);
+  });
 });

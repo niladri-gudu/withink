@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { BrandLoader } from "@withink/ui/brand-loader";
 import { Button } from "@withink/ui/button";
 import { ArrowRight, Lock, ShieldCheck } from "lucide-react";
-import { toast } from "sonner";
 
 import { FULLSCREEN_ROUTE_PATTERN } from "@/constants/routes";
 import { safeStorage } from "@/lib/safe-storage";
@@ -13,22 +13,28 @@ import { useEncryption } from "@/providers/encryption-provider";
 
 import { DiaryPasswordUnlockScreen } from "../../encryption/components/diary-password-unlock-screen";
 import { MandatoryDiarySetup } from "../../encryption/components/mandatory-diary-setup";
-import { lockAction } from "../../lock/actions/lock-actions";
-import { LockScreen } from "../../lock/components/lock-screen";
-import { LockSetupOnboarding } from "../../lock/components/lock-setup-onboarding";
-import { UnlockProofBindCard } from "../../lock/components/unlock-proof-bind-card";
-import { useLockTimer } from "../../lock/hooks/use-lock-timer";
+import { MasterKeyProofBindCard } from "../../encryption/components/master-key-proof-bind-card";
+import { RecoverySetupPrompt } from "../../encryption/components/recovery-setup-prompt";
+import { RECOVERY_PROMPT_DISMISSED_KEY } from "../../encryption/lib/recovery-key";
+import { SyncConflictBanner } from "../../journal/components/sync-conflict-banner";
+import { GlobalSearchDialog } from "../../search/components/global-search-dialog";
+import { useGlobalSearchShortcut } from "../../search/hooks/use-global-search-shortcut";
+import { OPEN_GLOBAL_SEARCH_EVENT } from "../../search/lib/search-events";
 import { useSignOut } from "../hooks/use-sign-out";
+import { isDiaryGateActive, resolveDiaryGate } from "../lib/diary-gate";
+import {
+  LEGACY_WELCOME_SEEN_KEY,
+  resolveFirstRunSurface,
+  welcomeSeenKeyForAccount,
+} from "../lib/first-run";
+import {
+  SIDEBAR_STORAGE_KEY,
+  writeSidebarPreference,
+} from "../lib/sidebar-preference";
 import { Header } from "./header";
+import { RouteTransition } from "./route-transition";
 import { Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
-
-interface LockSettingsSeed {
-  isLockEnabled: boolean;
-  hasPasscode: boolean;
-  autoLockTimeout: number;
-  lockOnTabHide: boolean;
-}
 
 interface EncryptionSettingsSeed {
   isClientEncrypted: boolean;
@@ -36,15 +42,18 @@ interface EncryptionSettingsSeed {
   verificationCiphertext: string;
   /** Stored PBKDF2 work factor (omitted by legacy rows → 100k default). */
   kdfIterations?: number;
+  /** Recovery wrap + salt so the locked unlock screen can offer recovery. */
+  recoverySalt?: string;
+  recoveryCiphertext?: string;
+  recoveryCreatedAt?: string | null;
 }
-
-const WELCOME_SEEN_KEY = "withink-welcome-seen";
 
 /**
  * One-time, client-only welcome shown before the Diary Password setup. It
  * explains the zero-knowledge model in plain language before the user picks a
- * password they can never recover. Purely presentational — no crypto runs
- * here; "Continue" reveals the unchanged MandatoryDiarySetup underneath.
+ * Diary Password and receives the recovery key they alone control. Purely
+ * presentational — no crypto runs here; "Continue" reveals the unchanged
+ * MandatoryDiarySetup underneath.
  */
 function FirstRunWelcome({
   onContinue,
@@ -74,38 +83,50 @@ function FirstRunWelcome({
     },
     {
       Icon: ArrowRight,
-      title: "Remember your Diary Password",
-      body: "Because we cannot read your data, we also cannot reset your password. If you forget it, your entries cannot be recovered — by you or by us.",
+      title: "Keep your Diary Password and recovery key safe",
+      body: "We hold no recovery key — you do. If you forget your Diary Password, your recovery key can reset it. If you lose both, nobody, including us, can recover your entries.",
     },
   ];
 
   return (
     <div className="bg-background flex min-h-dvh w-full items-center justify-center px-6 py-12">
-      <div className="border-border bg-card w-full max-w-md rounded-2xl border p-8 shadow-sm">
-        <p className="text-running-head text-muted-foreground">
-          Before you begin
-        </p>
+      <div className="border-border bg-card w-full max-w-md rounded-lg border p-8">
+        <div className="mb-5 flex items-center gap-2">
+          <span aria-hidden="true" className="bg-accent h-px w-7" />
+          <span className="text-readout text-muted-foreground">
+            Before you begin
+          </span>
+        </div>
         <h1
           ref={headingRef}
           tabIndex={-1}
-          className="text-foreground mt-2 font-serif text-2xl leading-snug font-semibold focus:outline-none"
+          className="text-foreground text-h1 focus:outline-none"
         >
           Your diary stays yours
         </h1>
-        <p className="text-body-small text-muted-foreground mt-2">
-          A quick note on how Withink keeps your writing private, before you set
-          your Diary Password.
+        <p className="text-body text-muted-foreground mt-2">
+          How Withink keeps your writing private, before you set your Diary
+          Password.
         </p>
 
-        <ul className="mt-6 space-y-5">
+        <p className="text-caption mt-4">
+          You can download a complete copy of your journal at any time from
+          Settings → Your data.
+        </p>
+
+        <ul className="mt-7 space-y-0">
           {points.map(({ Icon, title, body }) => (
-            <li key={title} className="flex items-start gap-3">
-              <span className="bg-secondary/40 text-accent mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-                <Icon aria-hidden="true" className="h-4 w-4" />
-              </span>
+            <li
+              key={title}
+              className="border-border flex items-start gap-3 border-t py-4 last:border-b"
+            >
+              <Icon
+                aria-hidden="true"
+                className="text-accent mt-0.5 h-4 w-4 shrink-0"
+              />
               <div className="min-w-0">
-                <p className="text-foreground text-sm font-medium">{title}</p>
-                <p className="text-caption mt-0.5">{body}</p>
+                <p className="text-foreground text-sm font-semibold">{title}</p>
+                <p className="text-caption mt-1">{body}</p>
               </div>
             </li>
           ))}
@@ -136,44 +157,69 @@ interface AppShellProps {
     email: string;
     image?: string | null;
   } | null;
-  /** Set when the server layout verified the unlock cookie before rendering the shell. */
-  sessionUnlocked?: boolean;
-  /** Server-seeded lock settings so the shell boots configured without a round-trip. */
-  initialLockSettings?: LockSettingsSeed | null;
   /** Server-seeded encryption settings so the shell boots configured without a round-trip. */
   initialEncryptionSettings?: EncryptionSettingsSeed | null;
   /** The server's UTC calendar date, used to avoid a needless refresh. */
   serverToday?: string | null;
+  /**
+   * Rail preference resolved from the `withink_rail` cookie by the server
+   * layout. `null` means no cookie yet (adopt the legacy localStorage value
+   * once, after mount).
+   */
+  initialSidebarCollapsed?: boolean | null;
 }
 
 export function AppShell({
   children,
   user,
-  sessionUnlocked = false,
-  initialLockSettings = null,
   initialEncryptionSettings = null,
   serverToday = null,
+  initialSidebarCollapsed = null,
 }: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const signOut = useSignOut();
-  const [isCollapsed, setIsCollapsed] = React.useState(false);
+  // Seeded from the server cookie so the first paint already has the right
+  // width. No mount-time width change, no layout shift.
+  const [isCollapsed, setIsCollapsed] = React.useState(
+    initialSidebarCollapsed ?? false,
+  );
   const [mounted, setMounted] = React.useState(false);
+
+  // Lazy-mount the search dialog on first open: closed shells (including the
+  // SSR/test renders) never pay for its query hooks.
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searchMounted, setSearchMounted] = React.useState(false);
+  const openSearch = React.useCallback(() => {
+    setSearchMounted(true);
+    setSearchOpen(true);
+  }, []);
 
   // Client-only first-run welcome flag. `null` until the storage read
   // completes after mount, so SSR and the hydration render agree (the setup
   // screen renders on the server exactly as before; the welcome only appears
   // once JS has confirmed it hasn't been seen).
   const [welcomeSeen, setWelcomeSeen] = React.useState<boolean | null>(null);
+  const welcomeKey = user?.email ? welcomeSeenKeyForAccount(user.email) : null;
   React.useEffect(() => {
+    const scoped =
+      welcomeKey !== null && safeStorage.getItem(welcomeKey) === "true";
+    // One-time migration from the browser-wide flag: an existing account is
+    // not shown the welcome again. Removing the legacy key afterwards means a
+    // different account created in this browser still gets the explanation.
+    const legacy = safeStorage.getItem(LEGACY_WELCOME_SEEN_KEY) === "true";
+    if (legacy && welcomeKey) {
+      safeStorage.setItem(welcomeKey, "true");
+      safeStorage.removeItem(LEGACY_WELCOME_SEEN_KEY);
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWelcomeSeen(safeStorage.getItem(WELCOME_SEEN_KEY) === "true");
-  }, []);
+    setWelcomeSeen(scoped || legacy);
+  }, [welcomeKey]);
 
   const handleContinueFromWelcome = React.useCallback(() => {
-    safeStorage.setItem(WELCOME_SEEN_KEY, "true");
+    if (welcomeKey) safeStorage.setItem(welcomeKey, "true");
     setWelcomeSeen(true);
-  }, []);
+  }, [welcomeKey]);
 
   // The editor route is a TRUE fullscreen writing surface: no mobile
   // masthead, no tab bar, and none of the page-content padding — the editor
@@ -186,35 +232,11 @@ export function AppShell({
     masterKey,
     setEncryptionSettings,
     proofBindingRequired,
-    lock: lockEncryption,
+    encryptionSettingsSeeded,
+    recoveryCiphertext,
   } = useEncryption();
 
-  // Per-device diary lock: each device keeps its own "lock on/off" flag (and
-  // its own PIN-bound key), defaulting to OFF on a new device. The server's
-  // account-level lock settings are synced when saving, but the device flag is
-  // the source of truth for whether this device gates behind the PIN screen.
-  // State starts at the deterministic server value and syncs from storage in
-  // an effect — reading localStorage during the hydration render would
-  // mismatch the server-rendered HTML.
-  const [isLockEnabled, setIsLockEnabled] = React.useState(false);
-  const [hasPasscode, setHasPasscode] = React.useState(false);
-  React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsLockEnabled(safeStorage.getItem("withink_lock_enabled") === "true");
-    setHasPasscode(!!safeStorage.getItem("withink_encrypted_master_key"));
-  }, []);
-  const [autoLockTimeout] = React.useState(
-    () => initialLockSettings?.autoLockTimeout ?? 300,
-  );
-  const [lockOnTabHide] = React.useState(
-    () => initialLockSettings?.lockOnTabHide ?? false,
-  );
-  const [showSetupPrompt, setShowSetupPrompt] = React.useState(false);
-
-  // Server layout already validated the unlock cookie; client state tracks in-session auto-lock only.
-  const [isUnlocked, setIsUnlocked] = React.useState(
-    () => sessionUnlocked || !user,
-  );
+  const [showRecoveryPrompt, setShowRecoveryPrompt] = React.useState(false);
 
   // Seed the encryption provider from server-rendered settings. No network
   // round-trip on mount — the layout already loaded these values. Layout effect
@@ -233,127 +255,75 @@ export function AppShell({
     );
   }, [initialEncryptionSettings, setEncryptionSettings]);
 
-  // One-time, dismissible PIN hint. Only fires when the setup can actually
-  // succeed: the account is zero-knowledge AND the master key is in memory
-  // (right after Diary Password setup / an in-session unlock). Prompting in
-  // any other state is what made the gate re-appear forever while the device
-  // binding silently failed. Dismissal persists in localStorage so it never
-  // nags again; the passcode stays opt-in via Settings.
+  // One-time cleanup of storage keys left behind by the removed Diary Lock.
+  // These held a PIN-wrapped key and per-device lock flags; nothing reads them
+  // anymore, so drop them once this authenticated shell mounts.
+  React.useEffect(() => {
+    safeStorage.removeItem("withink_lock_enabled");
+    safeStorage.removeItem("withink_encrypted_master_key");
+    safeStorage.removeSessionItem("withink_pin_setup_dismissed");
+  }, []);
+
+  // One-time nudge for zero-knowledge accounts that sealed their diary before
+  // recovery keys existed. Only offered once the master key is actually in
+  // memory (so the wrap can be created) and the server settings are seeded (so
+  // an empty ciphertext means "none", not "not loaded yet"). Accounts still
+  // waiting on master-key proof binding are skipped: the server refuses a
+  // recovery wrap without that proof, so the prompt would be a dead end.
   React.useEffect(() => {
     if (
       !user ||
-      initialLockSettings?.hasPasscode ||
       !isClientEncrypted ||
       !masterKey ||
-      safeStorage.getItem("withink_pin_setup_dismissed") === "true"
+      !encryptionSettingsSeeded ||
+      !!recoveryCiphertext ||
+      proofBindingRequired ||
+      safeStorage.getItem(RECOVERY_PROMPT_DISMISSED_KEY) === "true"
     ) {
       return;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShowSetupPrompt(true);
-  }, [user, initialLockSettings?.hasPasscode, isClientEncrypted, masterKey]);
-
-  const handleLock = React.useCallback(async () => {
-    setIsUnlocked(false);
-    lockEncryption();
-    await lockAction();
-  }, [lockEncryption]);
-
-  // PIN lock requires the master key in memory; re-lock if the cookie is valid but the key was cleared (refresh).
-  React.useEffect(() => {
-    const hasLocalEncryptedKey = !!safeStorage.getItem(
-      "withink_encrypted_master_key",
-    );
-    if (
-      isClientEncrypted &&
-      !masterKey &&
-      isUnlocked &&
-      isLockEnabled &&
-      hasPasscode &&
-      hasLocalEncryptedKey
-    ) {
-      // Schedule lock outside the effect to avoid synchronous setState
-      const timer = setTimeout(() => {
-        setIsUnlocked(false);
-        lockEncryption();
-        void lockAction();
-      }, 0);
-      return () => clearTimeout(timer);
-    }
+    setShowRecoveryPrompt(true);
   }, [
+    user,
     isClientEncrypted,
     masterKey,
-    isUnlocked,
-    isLockEnabled,
-    hasPasscode,
-    lockEncryption,
+    encryptionSettingsSeeded,
+    recoveryCiphertext,
+    proofBindingRequired,
   ]);
 
-  // Which screen the lock overlay boots into (reset on every normal unlock).
-  const [lockView, setLockView] = React.useState<"pin" | "password-verify">(
-    "pin",
-  );
-
-  const handleUnlockSuccess = React.useCallback(() => {
-    setIsUnlocked(true);
-    setLockView("pin");
-  }, []);
-
-  // The server accepted the unlock (cookie set) — refresh so content gated by
-  // the server-side lock streams in behind the already-revealed UI.
-  const handleUnlockedSynced = React.useCallback(() => {
-    router.refresh();
-  }, [router]);
-
-  // The unlock is verified locally first and the server check runs in the
-  // background. If the server rejects the PIN (rotated on another device), roll
-  // the session back and route the user to the Diary Password recovery flow.
-  const handleServerReject = React.useCallback(() => {
-    lockEncryption();
-    setIsUnlocked(false);
-    setLockView("password-verify");
-    toast.error("Passcode is out of sync. Use your Diary Password to unlock.");
-  }, [lockEncryption]);
-
-  const handleSetupSuccess = (
-    _masterKeyHex?: string,
-    _salt?: string,
-    _verificationCiphertext?: string,
-    pin?: string,
-  ) => {
-    setShowSetupPrompt(false);
-    setIsUnlocked(true);
-    // Only mark the passcode lock as active when a PIN was actually provided. A
-    // password-only setup (e.g. a brand-new user) leaves the lock off until
-    // they opt in via Settings or the one-time hint.
-    setIsLockEnabled(!!pin);
-    setHasPasscode(!!pin);
-    if (pin) {
-      // Persist the dismissal too: a completed setup must never re-show the
-      // hint if the effect re-runs later (e.g. after a router.refresh()).
-      safeStorage.setItem("withink_lock_enabled", "true");
-      safeStorage.setItem("withink_pin_setup_dismissed", "true");
-    }
-  };
-
-  useLockTimer({
-    // Pause auto/tab lock while the first-launch PIN setup is open so the
-    // in-memory master key can't be wiped mid-binding.
-    isLockEnabled: isLockEnabled && hasPasscode && !showSetupPrompt,
-    timeoutMs: autoLockTimeout * 1000,
-    lockOnTabHide,
-    isLocked: !isUnlocked,
-    onLock: handleLock,
-  });
+  // Warm the on-device memory index after unlock, in idle time. Imported
+  // dynamically so the engine never enters the initial route chunk; a lock
+  // cancels it via the memory-index bus. Errors only cost a rebuild later.
+  React.useEffect(() => {
+    if (!isClientEncrypted || !masterKey) return;
+    let cancelled = false;
+    void import("@/features/search/services/memory-search").then(
+      ({ scheduleMemoryWarmup }) => {
+        if (!cancelled) scheduleMemoryWarmup(masterKey);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isClientEncrypted, masterKey]);
 
   React.useEffect(() => {
-    const saved = localStorage.getItem("withink_sidebar_collapsed");
-    if (saved !== null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsCollapsed(saved === "true");
+    // One-time adoption of the pre-cookie preference. New writes persist the
+    // cookie, so this only runs on a browser that collapsed the rail before
+    // the cookie existed.
+    if (initialSidebarCollapsed === null) {
+      const saved = safeStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved !== null) {
+        const collapsed = saved === "true";
+        writeSidebarPreference(collapsed);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setIsCollapsed(collapsed);
+      }
     }
     setMounted(true);
-  }, []);
+  }, [initialSidebarCollapsed]);
 
   React.useEffect(() => {
     const getCookie = (name: string) => {
@@ -391,39 +361,54 @@ export function AppShell({
   const handleToggleCollapse = () => {
     const nextCollapsed = !isCollapsed;
     setIsCollapsed(nextCollapsed);
-    safeStorage.setItem("withink_sidebar_collapsed", String(nextCollapsed));
+    // Cookie first: the next server render must paint the chosen width.
+    writeSidebarPreference(nextCollapsed);
+    safeStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextCollapsed));
   };
 
-  // Synced from storage after mount (see the lock flags above) so the gate
-  // decision is hydration-stable.
-  const [hasLocalEncryptedKey, setHasLocalEncryptedKey] = React.useState(false);
-  React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHasLocalEncryptedKey(
-      !!safeStorage.getItem("withink_encrypted_master_key"),
-    );
-  }, []);
+  // The single authoritative unlock decision. For zero-knowledge accounts the
+  // presence of the in-memory master key — not the auth session — decides
+  // whether ciphertext may render.
+  const gateState = React.useMemo(
+    () =>
+      resolveDiaryGate({
+        authenticated: !!user,
+        isClientEncrypted,
+        hasMasterKey: masterKey !== null,
+      }),
+    [user, isClientEncrypted, masterKey],
+  );
 
-  const showPasswordUnlockPrompt = React.useMemo(() => {
-    return (
-      isClientEncrypted &&
-      !masterKey &&
-      (!isLockEnabled || !hasPasscode || !hasLocalEncryptedKey)
-    );
-  }, [
-    isClientEncrypted,
-    masterKey,
-    isLockEnabled,
-    hasPasscode,
-    hasLocalEncryptedKey,
-  ]);
+  // Exactly one gate may be visible at a time. Independent overlays each render
+  // a fixed inset-0 layer and some install their own focus trap; mounting two
+  // at once produced competing traps and a reachable "lower" layer. Resolve a
+  // strict priority: unlock gate → proof binding → recovery hint.
+  const gateActive = mounted && isDiaryGateActive(gateState);
+  const showPasswordScreen = mounted && gateState === "password";
+  const showProofCard = gateState === "allowed" && proofBindingRequired;
+  const showRecoveryPromptCard =
+    gateState === "allowed" && !showProofCard && showRecoveryPrompt;
 
   // While a gate screen is up, the diary underneath must be inert to assistive
   // tech — otherwise screen readers and keyboard focus can browse locked
-  // content behind the overlay. (The server already withholds gated content;
-  // this covers the client-side lock states too.)
-  const isGated =
-    !!user && (!isUnlocked || showPasswordUnlockPrompt || showSetupPrompt);
+  // content behind the overlay.
+  const isGated = gateActive || showProofCard || showRecoveryPromptCard;
+
+  // One Cmd/Ctrl+K listener for every app surface. Stands down while typing or
+  // while a gate/modal owns focus.
+  useGlobalSearchShortcut({
+    enabled: mounted && !isGated,
+    onOpen: openSearch,
+  });
+
+  // The fullscreen editor does not receive shell callbacks, so its page-actions
+  // sheet asks for search through this one event.
+  React.useEffect(() => {
+    const handleOpen = () => openSearch();
+    window.addEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpen);
+    return () =>
+      window.removeEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpen);
+  }, [openSearch]);
 
   // Wait for the server-seeded encryption settings before deciding this is a
   // legacy (non-ZK) account: mounting MandatoryDiarySetup during the pre-seed
@@ -438,9 +423,19 @@ export function AppShell({
     !isClientEncrypted &&
     (!initialEncryptionSettings || !initialEncryptionSettings.isClientEncrypted)
   ) {
+    // The welcome flag is client-only (localStorage), so it is `null` during
+    // SSR and the first client render. Hold a neutral surface until it is
+    // known: mounting `MandatoryDiarySetup` while `welcomeSeen` was still null
+    // flashed the setup form, ran its migration preload, then unmounted it
+    // mid-interaction when the mount effect resolved the flag — the
+    // intermittent first-run/ timeline-E2E stall.
+    const firstRunSurface = resolveFirstRunSurface(welcomeSeen);
+    if (firstRunSurface === "loading") {
+      return <BrandLoader />;
+    }
     // First run only: a plain-language explainer before the user chooses a
     // password they can never recover. Falls through to the unchanged setup.
-    if (welcomeSeen === false) {
+    if (firstRunSurface === "welcome") {
       return (
         <FirstRunWelcome
           onContinue={handleContinueFromWelcome}
@@ -450,65 +445,63 @@ export function AppShell({
     }
     return (
       <MandatoryDiarySetup
-        diaryLockEnabled={isLockEnabled}
-        diaryHasPasscode={hasPasscode}
-        onSetupSuccess={handleSetupSuccess}
+        email={user.email}
+        onSetupSuccess={() => {
+          // Setup writes the master key into the encryption provider, so the
+          // gate resolves to "allowed" on the next render.
+        }}
       />
     );
   }
 
   return (
     <>
-      {user && !isUnlocked && !masterKey && !showPasswordUnlockPrompt && (
-        <LockScreen
-          onUnlockSuccess={handleUnlockSuccess}
-          onServerReject={handleServerReject}
-          onUnlockedSynced={handleUnlockedSynced}
-          initialView={lockView}
-          userEmail={user.email}
-        />
+      {showPasswordScreen && (
+        <DiaryPasswordUnlockScreen onSignOut={() => void signOut()} />
       )}
 
-      {user && showPasswordUnlockPrompt && (
-        <DiaryPasswordUnlockScreen
-          userEmail={user.email}
-          onUnlockSuccess={handleUnlockSuccess}
-        />
-      )}
+      {showProofCard && <MasterKeyProofBindCard />}
 
-      {user && showSetupPrompt && (
-        <LockSetupOnboarding
-          onSetupSuccess={handleSetupSuccess}
-          onCancel={() => {
-            setShowSetupPrompt(false);
-            // "Maybe later" is permanent: the hint never re-appears. The
-            // passcode remains available any time via Settings.
-            safeStorage.setItem("withink_pin_setup_dismissed", "true");
+      {showRecoveryPromptCard && user && (
+        <RecoverySetupPrompt
+          email={user.email}
+          onDone={() => {
+            setShowRecoveryPrompt(false);
+            safeStorage.setItem(RECOVERY_PROMPT_DISMISSED_KEY, "true");
           }}
         />
       )}
 
-      {user && proofBindingRequired && <UnlockProofBindCard />}
-
       <div
-        className="bg-background flex h-dvh w-full overflow-hidden"
+        // The composition is capped so an ultrawide monitor does not open a
+        // dead band between the register and the journal; past 1600px the pair
+        // centres as one object instead of the rail staying welded to the edge.
+        className="bg-background mx-auto flex h-dvh w-full max-w-[1600px] overflow-hidden"
         inert={isGated ? true : undefined}
         style={
           {
-            "--sidebar-width": isCollapsed ? "76px" : "264px",
+            // The register is an edge-hung margin with one hairline on its
+            // right, so its width is also the space it occupies.
+            "--rail-w": isCollapsed ? "64px" : "232px",
+            // Fixed editor chrome aligns to the rail's right edge.
+            "--sidebar-width": isCollapsed ? "64px" : "232px",
+            // How far the capped shell is inset from the viewport, so fixed
+            // chrome inside it can align to the same edge at any width.
+            "--shell-inset": "max(0px, calc((100vw - 1600px) / 2))",
           } as React.CSSProperties
         }
       >
         <a
           href="#main-content"
-          className="focus:bg-background focus:text-foreground focus:border-border focus:ring-ring sr-only text-sm font-medium focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-9999 focus:rounded-xl focus:border focus:px-4 focus:py-2 focus:shadow-lg focus:ring-2 focus:ring-offset-2 focus:outline-none"
+          className="focus:bg-background focus:text-foreground focus:border-border focus:ring-ring sr-only text-sm font-medium focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-9999 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:shadow-lg focus:ring-2 focus:ring-offset-2 focus:outline-none"
         >
           Skip to main content
         </a>
 
         <Sidebar
-          isCollapsed={mounted ? isCollapsed : false}
+          isCollapsed={isCollapsed}
           onToggleCollapse={handleToggleCollapse}
+          onOpenSearch={openSearch}
           user={user}
         />
 
@@ -531,8 +524,8 @@ export function AppShell({
               <div className="flex w-full flex-1 flex-col items-center">
                 {/* Phones reserve clearance for the bottom tab bar (plus the
                     iOS home indicator). */}
-                <div className="w-full max-w-4xl flex-1 px-6 pt-8 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:py-12 lg:px-8">
-                  {children}
+                <div className="w-full max-w-5xl flex-1 px-5 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:py-10 lg:px-10">
+                  <RouteTransition>{children}</RouteTransition>
                 </div>
               </div>
             )}
@@ -541,6 +534,16 @@ export function AppShell({
           {!isGated && !isFullscreenRoute && <TabBar user={user} />}
         </div>
       </div>
+
+      {/* Conflicts never block the diary; they surface an explicit choice
+          until the user resolves them. Both versions stay saved meanwhile. */}
+      {!isGated && <SyncConflictBanner />}
+
+      {/* Mounted on first use so closed shells (and SSR/tests) never pay for
+          the search query hooks. */}
+      {searchMounted && !isGated && (
+        <GlobalSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      )}
     </>
   );
 }

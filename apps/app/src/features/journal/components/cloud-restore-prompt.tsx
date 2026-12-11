@@ -38,6 +38,9 @@ export function CloudRestorePrompt() {
 
   React.useEffect(() => {
     if (!masterKey || local.isLoading || local.isWarming) return;
+    // An unreadable local database is not a new device. Offering "restore"
+    // here would clear a cache that may be perfectly intact.
+    if (local.error) return;
     if (local.timeline.length > 0) return;
     if (typeof window === "undefined") return;
     if (localStorage.getItem(DISMISS_KEY) === "true") return;
@@ -51,9 +54,15 @@ export function CloudRestorePrompt() {
     return () => {
       cancelled = true;
     };
-  }, [masterKey, local.isLoading, local.isWarming, local.timeline.length]);
+  }, [
+    masterKey,
+    local.isLoading,
+    local.isWarming,
+    local.error,
+    local.timeline.length,
+  ]);
 
-  if (!show || local.timeline.length > 0) return null;
+  if (!show || local.timeline.length > 0 || local.error) return null;
 
   const restore = async () => {
     if (!masterKey) return;

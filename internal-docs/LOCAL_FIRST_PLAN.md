@@ -4,7 +4,7 @@
 Version: 1.0
 Status: Proposed — awaits approval
 Owner: Product + Engineering
-Companion: `MONETIZATION_PLAN.md` v1.1 (§2.1, §8 Phase E/F)
+Companion: `MONETIZATION_PLAN.md` v1.2 (§2.1, §8 Phase E/F)
 
 ---
 
@@ -460,7 +460,11 @@ persistence shows the warning.
 **Manual / E2E**
 
 - Offline first load: airplane mode → shell paints → unlock → timeline/editor
-  work.
+  work. **Implemented for zero-knowledge accounts (2026-12-04):** the service
+  worker caches recently visited rendered shells, keyed by the `withink-zk`
+  account id and purged on sign-out. Cold start, refresh, and relaunch are
+  covered by `e2e/journal/offline-cold-start.spec.ts`. A date whose page was
+  never visited online still needs one connection; the offline card says so.
 - Network waterfall: document + shell finish before any sync request.
 - Locked session: content is not visible until unlock; reload re-locks.
 - Account linking: local data survives sign-in and appears on a second device.

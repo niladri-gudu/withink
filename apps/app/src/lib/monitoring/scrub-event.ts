@@ -54,18 +54,28 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function scrubText(text: string): string {
-  return text
-    .replace(
-      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-      "[REDACTED_EMAIL]",
-    )
-    .replace(
-      /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g,
-      "[REDACTED_UUID]",
-    )
-    .replace(/\b[0-9a-fA-F]{64}\b/g, "[REDACTED_HEX_64]")
-    .replace(/\b[0-9a-fA-F]{32}\b/g, "[REDACTED_HEX_32]")
-    .slice(0, MAX_TEXT_LENGTH);
+  return (
+    text
+      .replace(
+        /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
+        "[REDACTED_EMAIL]",
+      )
+      .replace(
+        /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g,
+        "[REDACTED_UUID]",
+      )
+      .replace(/\b[0-9a-fA-F]{64}\b/g, "[REDACTED_HEX_64]")
+      .replace(/\b[0-9a-fA-F]{32}\b/g, "[REDACTED_HEX_32]")
+      // Recovery keys are 160-bit base32 (A–Z, 2–7), shown grouped in fours.
+      // Hex redaction above never matched them, so a code in a stack/message
+      // could have reached Sentry. Redact both grouped and contiguous forms.
+      .replace(
+        /\b[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}\b/g,
+        "[REDACTED_RECOVERY_CODE]",
+      )
+      .replace(/\b[A-Z2-7]{32}\b/g, "[REDACTED_RECOVERY_CODE]")
+      .slice(0, MAX_TEXT_LENGTH)
+  );
 }
 
 function scrubValue(value: unknown, depth = 0): unknown {
@@ -121,7 +131,8 @@ export function scrubSentryEvent<T>(event: T): T {
     }));
   }
 
-  if (safe.extra) safe.extra = scrubValue(safe.extra) as Record<string, unknown>;
+  if (safe.extra)
+    safe.extra = scrubValue(safe.extra) as Record<string, unknown>;
   if (safe.contexts) {
     safe.contexts = scrubValue(safe.contexts) as Record<string, unknown>;
   }

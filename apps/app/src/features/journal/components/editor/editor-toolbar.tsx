@@ -1,35 +1,27 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useEditorState, type Editor } from "@tiptap/react";
+import type { Editor } from "@tiptap/react";
 import { Button } from "@withink/ui/button";
 import {
   Bold,
-  Code,
-  Heading1,
-  Heading2,
-  Heading3,
   Headphones,
-  Highlighter,
   Image as ImageIcon,
   Italic,
   Keyboard,
   Link as LinkIcon,
   List,
-  ListOrdered,
   Minimize2,
   Plus,
-  Quote,
   Redo,
-  RemoveFormatting,
   SquareCheck,
-  Strikethrough,
   Underline,
   Undo,
-  Unlink,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { decideInlineImageFallback } from "@/lib/inline-image";
+import { useEncryption } from "@/providers/encryption-provider";
 import { UpgradeDialog } from "@/features/billing/components/upgrade-dialog";
 
 import { useFormatState } from "./format-state";
@@ -46,6 +38,8 @@ interface ToolbarProps {
   onChangeAmbientSound?: (
     sound: "none" | "rain" | "library" | "forest",
   ) => void;
+  /** The caret sits in a block the primary row cannot express (heading…). */
+  blockStateActive?: boolean;
 }
 
 // Module scope counter for unique tempIds to avoid calling Date.now() inside the component
@@ -95,10 +89,12 @@ function ToolbarButton({
       disabled={disabled}
       title={title}
       aria-label={title}
-      className={`h-11 w-11 shrink-0 cursor-pointer touch-manipulation rounded-lg p-0 transition-all sm:h-9 sm:w-9 sm:rounded-md ${
+      // 44px visible square on phones (the primary writing controls), the
+      // denser 32px control only where a mouse is expected.
+      className={`relative h-11 w-11 shrink-0 cursor-pointer touch-manipulation rounded-md p-0 sm:h-8 sm:w-8 ${
         active
-          ? "bg-accent/20 text-foreground border-accent/40 border font-semibold shadow-xs"
-          : "text-muted-foreground hover:text-foreground hover:bg-muted/70 active:bg-muted"
+          ? "bg-accent-soft text-foreground"
+          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground active:bg-muted"
       } ${disabled ? "cursor-not-allowed opacity-30" : ""} ${className ?? ""}`}
     >
       {children}
@@ -107,7 +103,14 @@ function ToolbarButton({
 }
 
 function Divider() {
-  return <div className="bg-border/40 mx-1 h-5 w-px shrink-0" />;
+  return (
+    <div
+      aria-hidden="true"
+      // On phones the 44px targets need the full 320px row; the spacing alone
+      // keeps the groups legible. Dividers return with the denser desktop row.
+      className="bg-border/70 mx-1 hidden h-4 w-px shrink-0 self-center sm:block"
+    />
+  );
 }
 
 export function EditorToolbar({
@@ -118,29 +121,10 @@ export function EditorToolbar({
   onToggleTypewriter,
   ambientSound = "none",
   onChangeAmbientSound,
+  blockStateActive,
 }: ToolbarProps) {
   const state = useFormatState(editor);
-
-  // Word/character count lives in its own subscription so the button grid does
-  // not re-render purely because the count changed on every keystroke.
-  const wordCount = useEditorState({
-    editor,
-    selector: (ctx) => {
-      try {
-        const ed = ctx?.editor;
-        if (!ed || ed.isDestroyed) {
-          return { words: 0, chars: 0 };
-        }
-        return {
-          words: ed.storage.characterCount?.words() ?? 0,
-          chars: ed.storage.characterCount?.characters() ?? 0,
-        };
-      } catch (err) {
-        console.error("Tiptap word-count selector error:", err);
-        return { words: 0, chars: 0 };
-      }
-    },
-  });
+  const { isClientEncrypted } = useEncryption();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -186,6 +170,9 @@ export function EditorToolbar({
         case "orderedList":
           editor.chain().focus().toggleOrderedList().run();
           break;
+        case "taskList":
+          editor.chain().focus().toggleTaskList().run();
+          break;
         case "quote":
           editor.chain().focus().toggleBlockquote().run();
           break;
@@ -198,6 +185,9 @@ export function EditorToolbar({
         case "link":
           openLinkDialog();
           return;
+        case "unlink":
+          editor.chain().focus().unsetLink().run();
+          break;
         case "image":
           imageInputRef.current?.click();
           setSheetOpen(false);
@@ -244,18 +234,22 @@ export function EditorToolbar({
       .setImage({ src: "/uploading.png", alt: tempId })
       .run();
 
+    // Embed the file we actually tried to upload (normally the compressed
+    // WebP), never the untouched original.
+    let uploadFile: File = file;
+
     try {
       // Compress the image before uploading (resizes to 1600px WebP at 80% quality)
       const { compressImage } = await import("@/lib/image-compressor");
-      const compressedFile = await compressImage(file);
+      uploadFile = await compressImage(file);
 
       const res = await fetch("/api/media/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          filename: compressedFile.name,
-          contentType: compressedFile.type,
-          size: compressedFile.size,
+          filename: uploadFile.name,
+          contentType: uploadFile.type,
+          size: uploadFile.size,
         }),
       });
 
@@ -271,15 +265,29 @@ export function EditorToolbar({
 
       const { presignedUrl, publicUrl } = await res.json();
 
-      await fetch(presignedUrl, {
+      const upload = await fetch(presignedUrl, {
         method: "PUT",
-        body: compressedFile,
-        headers: { "Content-Type": compressedFile.type },
+        body: uploadFile,
+        headers: { "Content-Type": uploadFile.type },
       });
+      // A rejected PUT must not be treated as a successful upload.
+      if (!upload.ok) throw new Error("Upload failed");
 
       replacePlaceholder(tempId, publicUrl);
       toast.success("Image uploaded successfully");
     } catch {
+      const fallback = decideInlineImageFallback({
+        isClientEncrypted,
+        bytes: uploadFile.size,
+      });
+      if (!fallback.allowed) {
+        // Too large to embed safely once encrypted. Remove the placeholder and
+        // explain instead of leaving an image that quietly fails to sync.
+        removePlaceholder(tempId);
+        toast.error("Image could not be uploaded. Try a smaller photo.");
+        return;
+      }
+
       // Fallback base64
       const reader = new FileReader();
       reader.onload = (readerEvent) => {
@@ -289,10 +297,10 @@ export function EditorToolbar({
           toast.success("Image embedded locally");
         } else {
           removePlaceholder(tempId);
-          toast.error("Failed to load image");
+          toast.error("Image could not be uploaded.");
         }
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(uploadFile);
     }
   };
 
@@ -322,20 +330,29 @@ export function EditorToolbar({
     });
   }
 
-  const readingTime = Math.max(1, Math.ceil(wordCount.words / 200));
+  // The "More" trigger stands in for the whole kit (headings, blocks, link,
+  // image…) at every size, so it wears a marker whenever a quieter option is
+  // on or the caret sits in a block the primary row cannot express.
+  const moreActive =
+    !!blockStateActive ||
+    state.isH1 ||
+    state.isH2 ||
+    state.isH3 ||
+    state.isStrike ||
+    state.isHighlight ||
+    state.isOrderedList ||
+    state.isBlockquote ||
+    state.isCodeBlock ||
+    state.isCode;
 
   return (
     <>
       <div
         role="toolbar"
         aria-label="Formatting options"
-        className="flex w-full min-w-0 items-center gap-1 px-1 py-1 pl-0 md:pl-1"
+        className="no-scrollbar flex w-full min-w-0 items-center gap-0.5 overflow-x-auto px-1.5 py-1 sm:w-auto sm:overflow-visible"
       >
-        {/* Primary cluster. Phone padding is tightened so the undo…checklist
-            run (8 × 44px) + the "+" trigger + count fit inside 375px; the
-            scroll remains a last-resort safety net on narrower screens, with
-            the strip chip pinned outside it so overflow is always reachable. */}
-        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto md:gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
           <ToolbarButton
             onClick={() => editor.chain().focus().undo().run()}
             disabled={!state.canUndo}
@@ -355,7 +372,7 @@ export function EditorToolbar({
 
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleBold().run()}
-            active={state.isBold}
+            active={state.isBold || undefined}
             pressed={state.isBold}
             title="Bold (Ctrl+B)"
           >
@@ -363,7 +380,7 @@ export function EditorToolbar({
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleItalic().run()}
-            active={state.isItalic}
+            active={state.isItalic || undefined}
             pressed={state.isItalic}
             title="Italic (Ctrl+I)"
           >
@@ -371,7 +388,7 @@ export function EditorToolbar({
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleUnderline().run()}
-            active={state.isUnderline}
+            active={state.isUnderline || undefined}
             pressed={state.isUnderline}
             title="Underline (Ctrl+U)"
           >
@@ -382,204 +399,99 @@ export function EditorToolbar({
 
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleBulletList().run()}
-            active={state.isBulletList}
+            active={state.isBulletList || undefined}
             pressed={state.isBulletList}
             title="Bullet list"
           >
             <List className="h-4 w-4" />
           </ToolbarButton>
+          {/* Checklist, link and image also live in the "+" sheet, so phones
+              can drop them from the primary row and still keep every one-tap
+              target at 44px without clipping the row. */}
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleTaskList().run()}
-            active={state.isTaskList}
+            active={state.isTaskList || undefined}
             pressed={state.isTaskList}
-            title="Checklist / Task list"
+            title="Checklist"
+            className="hidden sm:inline-flex"
           >
             <SquareCheck className="h-4 w-4" />
           </ToolbarButton>
 
-          {/* Extended group — desktop density only. On phones these live in
-              the formatting sheet behind the "+" trigger. */}
-          <div className="hidden min-w-0 items-center gap-0.5 md:flex">
-            <Divider />
-            <ToolbarButton
-              onClick={() =>
-                editor.chain().focus().toggleHeading({ level: 1 }).run()
-              }
-              active={state.isH1}
-              pressed={state.isH1}
-              title="Heading 1"
-            >
-              <Heading1 className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() =>
-                editor.chain().focus().toggleHeading({ level: 2 }).run()
-              }
-              active={state.isH2}
-              pressed={state.isH2}
-              title="Heading 2"
-            >
-              <Heading2 className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() =>
-                editor.chain().focus().toggleHeading({ level: 3 }).run()
-              }
-              active={state.isH3}
-              pressed={state.isH3}
-              title="Heading 3"
-            >
-              <Heading3 className="h-4 w-4" />
-            </ToolbarButton>
+          <Divider />
 
-            <Divider />
+          <ToolbarButton
+            onClick={openLinkDialog}
+            active={state.isLink || undefined}
+            title={state.isLink ? "Edit link" : "Add link"}
+            className="hidden sm:inline-flex"
+          >
+            <LinkIcon className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() => imageInputRef.current?.click()}
+            title="Add image"
+            className="hidden sm:inline-flex"
+          >
+            <ImageIcon className="h-4 w-4" />
+          </ToolbarButton>
 
-            <ToolbarButton
-              onClick={() => editor.chain().focus().toggleStrike().run()}
-              active={state.isStrike}
-              pressed={state.isStrike}
-              title="Strikethrough"
-            >
-              <Strikethrough className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() => editor.chain().focus().toggleHighlight().run()}
-              active={state.isHighlight}
-              pressed={state.isHighlight}
-              title="Highlight text"
-            >
-              <Highlighter className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              active={state.isOrderedList}
-              pressed={state.isOrderedList}
-              title="Numbered list"
-            >
-              <ListOrdered className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              active={state.isBlockquote}
-              pressed={state.isBlockquote}
-              title="Blockquote"
-            >
-              <Quote className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-              active={state.isCodeBlock || state.isCode}
-              pressed={state.isCodeBlock || state.isCode}
-              title="Code block"
-            >
-              <Code className="h-4 w-4" />
-            </ToolbarButton>
-
-            <Divider />
-
-            <ToolbarButton
-              onClick={openLinkDialog}
-              active={state.isLink}
-              title="Add link"
-            >
-              <LinkIcon className="h-4 w-4" />
-            </ToolbarButton>
-            {state.isLink && (
-              <ToolbarButton
-                onClick={() => editor.chain().focus().unsetLink().run()}
-                title="Remove link"
-              >
-                <Unlink className="h-4 w-4" />
-              </ToolbarButton>
-            )}
-            <ToolbarButton
-              onClick={() => imageInputRef.current?.click()}
-              title="Add image"
-            >
-              <ImageIcon className="h-4 w-4" />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() =>
-                editor.chain().focus().unsetAllMarks().clearNodes().run()
-              }
-              title="Clear formatting"
-            >
-              <RemoveFormatting className="h-4 w-4" />
-            </ToolbarButton>
-          </div>
-
+          {/* Zen extras are phone-reachable from the "+" sheet instead of
+              widening this row. */}
           {isFocusMode && onToggleTypewriter && (
-            <>
-              <Divider />
-              <ToolbarButton
-                onClick={onToggleTypewriter}
-                active={typewriterEnabled}
-                pressed={typewriterEnabled}
-                title={
-                  typewriterEnabled
-                    ? "Mute Typewriter Clicks"
-                    : "Enable Typewriter Clicks"
-                }
-              >
-                <Keyboard
-                  className={`h-4 w-4 ${typewriterEnabled ? "text-accent" : ""}`}
-                />
-              </ToolbarButton>
-            </>
+            <ToolbarButton
+              onClick={onToggleTypewriter}
+              active={typewriterEnabled || undefined}
+              pressed={typewriterEnabled}
+              title={
+                typewriterEnabled
+                  ? "Mute key clicks"
+                  : "Key clicks while writing"
+              }
+              className="hidden sm:inline-flex"
+            >
+              <Keyboard className="h-4 w-4" />
+            </ToolbarButton>
           )}
           {isFocusMode && onChangeAmbientSound && (
             <ToolbarButton
               onClick={cycleAmbient}
-              active={ambientSound !== "none"}
+              active={ambientSound !== "none" || undefined}
               pressed={ambientSound !== "none"}
-              title="Change Ambience (Rain/Library/Forest)"
+              title="Ambient sound: Off, Rain, Library, Forest"
+              className="hidden sm:inline-flex"
             >
-              <Headphones
-                className={`h-4 w-4 ${ambientSound !== "none" ? "text-accent" : ""}`}
-              />
+              <Headphones className="h-4 w-4" />
             </ToolbarButton>
           )}
         </div>
 
-        {/* "+" formatting-sheet trigger — phones/tablets only; md+ keeps the
-            full strip inline above. */}
-        {!isFocusMode && (
-          <ToolbarButton
-            onClick={() => setSheetOpen(true)}
-            active={sheetOpen}
-            title="More formatting"
-            className="md:hidden"
-          >
-            <Plus className="h-4 w-4" />
-          </ToolbarButton>
-        )}
+        <Divider />
 
-        {/* Zen exit stays reachable even when the primary cluster scrolls. */}
-        {onToggleFocusMode && isFocusMode && (
-          <ToolbarButton
-            onClick={onToggleFocusMode}
-            active
-            title="Exit Focus Mode"
-          >
-            <Minimize2 className="text-accent h-4 w-4" />
-          </ToolbarButton>
-        )}
-
-        {/* Live word count & reading time, pinned right. Bare count on
-            phones (thumb-row budget); full detail from sm up. */}
-        <div
-          title={`${wordCount.words} words · ${readingTime}m read`}
-          className="text-muted-foreground/80 bg-card flex shrink-0 items-center rounded-md px-1.5 py-1 font-serif text-xs tabular-nums select-none sm:bg-transparent sm:px-2"
+        {/* Everything quieter than the primary marks — headings, strike,
+            highlight, numbered list, quote, code, clear — lives behind the
+            sheet, at every size. A caret inside one of those blocks puts a
+            signal dot on the trigger. */}
+        <ToolbarButton
+          onClick={() => setSheetOpen(true)}
+          active={moreActive || undefined}
+          title="More formatting"
         >
-          <span aria-hidden="true">{wordCount.words}</span>
-          <span className="sr-only">
-            {wordCount.words} {wordCount.words === 1 ? "word" : "words"}
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline">
-            <span className="px-0.5 opacity-40">•</span>
-            {readingTime}m read
-          </span>
-        </div>
+          <Plus className="h-4 w-4" />
+          {moreActive && (
+            <span
+              aria-hidden="true"
+              className="bg-accent absolute top-1.5 right-1.5 h-1 w-1 rounded-full"
+            />
+          )}
+        </ToolbarButton>
+
+        {/* Zen exit stays reachable from inside the toolbar too. */}
+        {onToggleFocusMode && isFocusMode && (
+          <ToolbarButton onClick={onToggleFocusMode} title="Exit focus mode">
+            <Minimize2 className="h-4 w-4" />
+          </ToolbarButton>
+        )}
       </div>
 
       <input
@@ -597,6 +509,16 @@ export function EditorToolbar({
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         onSelect={handleFormatSelect}
+        focusTools={
+          isFocusMode && onToggleTypewriter && onChangeAmbientSound
+            ? {
+                typewriterEnabled,
+                onToggleTypewriter,
+                ambientSound,
+                onCycleAmbient: cycleAmbient,
+              }
+            : undefined
+        }
       />
 
       <LinkDialog

@@ -45,19 +45,19 @@ const COPY: Record<PaywallReason, { title: string; description: string }> = {
       "Plus keeps three active letters to your future self at once, and Pro has no limit. Delivered letters always stay yours, and a freed date makes room for a new one.",
   },
   themes: {
-    title: "More paper worlds await",
+    title: "More skies await",
     description:
-      "The Free plan keeps the classic Desk. Plus opens every curated palette — Vellum, Indigo Nook, Rosewood — each with its own day and night. Any palette you already chose stays yours.",
+      "The Free plan keeps Midnight. Plus opens Aurora, Ember and Lunar; Dusk arrives with Pro. Each sky carries its own day and night, and any sky you already chose stays yours.",
   },
   fonts: {
     title: "Type set your way",
     description:
-      "Curated typography is a Pro touch: Literata for long reading nights, or the fine Quill pairing. Everything you have written stays exactly as it is.",
+      "Literata is the free journal face and Schibsted the free interface face. Pro adds four reading faces — Spectral, Source Serif, Schibsted and Spline — and two interface faces, Literata and Spline. Anything you have written keeps its face.",
   },
   accents: {
-    title: "Pick your ink color",
+    title: "Pick your own light",
     description:
-      "Accent hues are a Pro touch — oxblood, indigo ink, or moss, each contrast-checked for comfortable reading. The classic gold stays free forever.",
+      "Accent hues are a Pro touch — azure, sage, ember, rose, violet, or your own hue, each contrast-checked for comfortable reading. Star gold stays free forever.",
   },
 };
 
@@ -111,7 +111,7 @@ export function UpgradeDialog({
             <Button
               variant="outline"
               onClick={() => onOpenChange(false)}
-              className="justify-center"
+              className="h-11 justify-center"
             >
               Close
             </Button>
@@ -126,19 +126,23 @@ export function UpgradeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
-        <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-        </DialogHeader>
+        <div className="border-border/60 border-b pb-4">
+          <DialogHeader>
+            <DialogTitle className="text-h3">{copy.title}</DialogTitle>
+            <DialogDescription>{copy.description}</DialogDescription>
+          </DialogHeader>
+        </div>
 
-        <div className="grid gap-3 pt-1">
+        <div className="grid gap-2.5">
           <Button
             variant="outline"
             disabled={pendingKey !== null}
             onClick={() => void startCheckout("plus-monthly")}
-            className="justify-between"
+            className="h-11 justify-between px-4"
           >
-            <span>Plus · $4.99 / month</span>
+            <span className="text-body-small font-medium">
+              Plus · <span className="text-readout">$4.99 / month</span>
+            </span>
             {pendingKey === "plus-monthly" && (
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
             )}
@@ -146,11 +150,11 @@ export function UpgradeDialog({
           <Button
             disabled={pendingKey !== null}
             onClick={() => void startCheckout("pro-monthly")}
-            className="justify-between"
+            className="h-11 justify-between px-4"
           >
-            <span className="flex items-center gap-2">
+            <span className="text-body-small flex items-center gap-2 font-medium">
               <Sparkles aria-hidden="true" className="h-4 w-4" />
-              Pro · $9.99 / month
+              Pro · <span className="text-readout">$9.99 / month</span>
             </span>
             {pendingKey === "pro-monthly" && (
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -161,7 +165,7 @@ export function UpgradeDialog({
         <p className="text-caption text-muted-foreground">
           Yearly billing is available in{" "}
           <Link
-            href="/settings"
+            href="/settings#billing"
             onClick={() => onOpenChange(false)}
             className="text-foreground underline underline-offset-2 hover:no-underline"
           >

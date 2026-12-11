@@ -36,3 +36,151 @@ jobs:
       - name: Format check (advisory)
         run: pnpm format:check
         continue-on-error: true
+
+  build:
+    name: Production build (synthetic env)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The deployable bundle is a gate of its own. All values are synthetic and
+    # non-secret; Vercel performs the real build from its own env. This proves
+    # `next build` compiles, type-checks and prerenders without local config.
+    env:
+      IS_PROD: "false"
+      MONGODB_URI: "mongodb://127.0.0.1:27017/withink_dev"
+      BETTER_AUTH_SECRET: "ci-only-secret-value-at-least-32-characters"
+      BETTER_AUTH_URL: "http://localhost:3000"
+      GOOGLE_CLIENT_ID: "ci-google-client-id"
+      GOOGLE_CLIENT_SECRET: "ci-google-client-secret"
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      R2_ACCOUNT_ID: "ci-account"
+      R2_ACCESS_KEY_ID: "ci-access-key"
+      R2_SECRET_ACCESS_KEY: "ci-secret-key"
+      R2_BUCKET_NAME: "ci-bucket"
+      R2_PUBLIC_URL: "http://localhost:3000/r2"
+      RESEND_API_KEY: "re_ci_dummy_key"
+      EMAIL_FROM: "withink ci <ci@example.com>"
+      CONTACT_EMAIL: "ci@example.com"
+      NEXT_TELEMETRY_DISABLED: "1"
+      SENTRY_AUTH_TOKEN: ""
+      SENTRY_ORG: ""
+      SENTRY_PROJECT: ""
+      NEXT_PUBLIC_SENTRY_DSN: ""
+      SENTRY_DSN: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @withink/app build
+
+  e2e:
+    name: Chromium E2E (committed Playwright config)
+    runs-on: ubuntu-latest
+    # The harness builds the production bundle, pulls a Mongo image and runs
+    # the full serial suite in one worker (shared server + database).
+    timeout-minutes: 45
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # ubuntu-latest provides Docker; the harness starts a throwaway `mongo:7`.
+      - name: Install Chromium
+        run: pnpm --filter @withink/app exec playwright install --with-deps chromium
+
+      # Uses `playwright.config.ts` unchanged. The config boots
+      # `scripts/e2e-server.mjs` (isolated local Mongo + production Next build)
+      # with one worker, so shared-resource tests run deterministically.
+      - name: Run the committed Chromium suite
+        run: pnpm --filter @withink/app test:e2e
+        env:
+          CI: "1"
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/app/playwright-report
+          retention-days: 7
+
+  secret-scan:
+    name: Secret scanning (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so gitleaks scans every commit, not just the tip.
+          fetch-depth: 0
+
+      # Pinned, maintained release installed from the official GitHub release.
+      # (Avoids the marketplace action, which needs a paid license on private
+      # repos.) Runtime versions are pinned to match the rest of CI.
+      - name: Install gitleaks
+        run: |
+          GITLEAKS_VERSION=8.30.1
+          curl -sSL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan git history
+        run: gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1
+
+      - name: Scan working tree
+        run: gitleaks dir --config .gitleaks.toml --redact --no-banner --exit-code 1 .
+
+  dependency-audit:
+    name: Dependency audit (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # ADVISORY: the dependency tree has pre-existing advisories (tracked in
+    # ENGINEERING_BASELINE_REPORT.md). This job surfaces them and uploads the
+    # report but does not block merges until remediation is scheduled. Remove
+    # `continue-on-error` once the advisories are cleared.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: pnpm audit (JSON report)
+        run: pnpm audit --json > dependency-audit.json || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit
+          path: dependency-audit.json
+          retention-days: 14
+

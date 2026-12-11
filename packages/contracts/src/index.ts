@@ -1,5 +1,5 @@
 export * from "./sync";
-export * from "./unlock";
+export * from "./proof";
 export * from "./mobile";
 export * from "./account";
 export * from "./media";

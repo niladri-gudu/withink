@@ -44,6 +44,18 @@ export const saveEntrySchema = z.object({
    * the default notebook are resolved server-side.
    */
   notebookId: notebookIdSchema.optional(),
+  /**
+   * Server revision this edit is based on. Present on every client that has
+   * seen the entry from the server; omitted only for a brand-new local entry.
+   * Server performs an optimistic concurrency check when present.
+   */
+  baseRev: z.number().int().min(0).optional(),
+  /**
+   * Explicitly restore a tombstoned entry. A normal save must never resurrect
+   * deleted content; this flag is only set after the user chooses "keep this
+   * device's version" for a deletion conflict.
+   */
+  restore: z.boolean().optional(),
 });
 
 export type SaveEntryInput = z.infer<typeof saveEntrySchema>;
@@ -53,8 +65,8 @@ export const syncPushEntrySchema = saveEntrySchema.extend({
   /** Viewer-local today, used to enforce the plan's backfill window. */
   today: dateStringSchema,
   /**
-   * Last `updatedAt` the client saw. When supplied, a push that would
-   * overwrite a newer server copy is rejected instead of clobbering it.
+   * Last `updatedAt` the client saw. Retained for older native clients;
+   * `baseRev` is the authoritative concurrency token.
    */
   baseUpdatedAt: z.string().optional(),
 });

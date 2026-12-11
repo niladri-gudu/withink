@@ -1,0 +1,36 @@
+# Gitleaks configuration for the Withink monorepo.
+#
+# Run locally (requires gitleaks v8.30.1+ — see internal-docs/DEVELOPMENT.md):
+#   pnpm secret:scan        # full git history
+#   pnpm secret:scan:tree   # current working tree
+#
+# The same config is used by the `secret-scan` job in .github/workflows/ci.yml.
+# `[extend] useDefault = true` inherits the maintained upstream ruleset; the
+# allowlist below is deliberately narrow — exceptions are by exact path.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vendored/build dirs, the gitignored local env file, and known cryptographic TEST VECTORS only."
+paths = [
+  # Vendored / generated — never our source.
+  '''node_modules/''',
+  '''\.next/''',
+  '''\.turbo/''',
+  '''dist/''',
+  '''coverage/''',
+  '''playwright-report/''',
+  '''test-results/''',
+  '''blob-report/''',
+  # Gitignored, per-developer local secrets file (apps/app/.gitignore ignores
+  # .env*.local). It is never committed, so exclude it from `gitleaks dir`.
+  '''\.env\.local$''',
+  '''\.env\..*\.local$''',
+  # Deterministic, non-secret cryptographic TEST VECTORS that the upstream
+  # generic-api-key rule mis-flags. These exact files only — new real secrets
+  # in these paths would still be masked, so keep the list to vectors.
+  '''apps/app/src/lib/crypto-client\.test\.ts$''',
+  '''apps/mobile/src/lib/crypto\.test\.ts$''',
+  '''vitest\.setup\.ts$''',
+]

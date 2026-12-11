@@ -12,13 +12,6 @@ import {
   saveEntryAction,
 } from "./entry-actions";
 
-// Mock LockService
-vi.mock("@/features/lock/services/lock-service", () => ({
-  LockService: {
-    isSessionUnlocked: vi.fn().mockResolvedValue(true),
-  },
-}));
-
 // Mock EntitlementsService (billing resolution)
 vi.mock("@/features/billing/services/entitlements-service", () => ({
   EntitlementsService: {
@@ -158,14 +151,18 @@ describe("entry-actions", () => {
         "2026-07-06",
         expect.any(Object),
         "2026-07-06",
-        { backfillDays: 14 },
+        {
+          backfillDays: 14,
+          notebookId: undefined,
+          baseRev: undefined,
+          restore: false,
+        },
       );
     });
 
     it("should pass the plan's backfill window from entitlements to the service", async () => {
-      const { EntitlementsService } = await import(
-        "@/features/billing/services/entitlements-service"
-      );
+      const { EntitlementsService } =
+        await import("@/features/billing/services/entitlements-service");
       vi.mocked(EntitlementsService.getEntitlements).mockResolvedValue({
         plan: "pro",
         backfillDays: Number.POSITIVE_INFINITY,
@@ -197,7 +194,12 @@ describe("entry-actions", () => {
         "2020-01-01",
         expect.any(Object),
         "2026-07-06",
-        { backfillDays: Number.POSITIVE_INFINITY },
+        {
+          backfillDays: Number.POSITIVE_INFINITY,
+          notebookId: undefined,
+          baseRev: undefined,
+          restore: false,
+        },
       );
     });
 

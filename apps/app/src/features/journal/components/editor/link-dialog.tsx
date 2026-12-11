@@ -55,9 +55,11 @@ export function LinkDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>Insert a link</DialogTitle>
+          <DialogTitle>{hasExistingLink ? "Edit link" : "Insert a link"}</DialogTitle>
           <DialogDescription>
-            Point to a page worth revisiting.
+            {hasExistingLink
+              ? "Change the address or remove the link."
+              : "Point to a page worth revisiting."}
           </DialogDescription>
         </DialogHeader>
 
@@ -71,7 +73,7 @@ export function LinkDialog({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="withink-link-url"
-              className="text-running-head text-muted-foreground/70"
+              className="text-label text-muted-foreground"
             >
               URL
             </label>

@@ -19,6 +19,28 @@ export class EncryptionSettingsRepository {
   }
 
   /**
+   * JSON caching (and `serialize`) turns `Date` fields into ISO strings, but
+   * callers and the declared type expect a `Date`. Revive `recoveryCreatedAt`
+   * on every read path so `settings.recoveryCreatedAt?.toISOString()` can never
+   * throw on a cached (or just-serialized) value.
+   */
+  private static reviveDates(
+    settings: IClientEncryptionSettings | null,
+  ): IClientEncryptionSettings | null {
+    if (!settings) return null;
+    const raw = settings.recoveryCreatedAt as unknown;
+    return {
+      ...settings,
+      recoveryCreatedAt:
+        raw == null
+          ? null
+          : raw instanceof Date
+            ? raw
+            : new Date(raw as string),
+    } as IClientEncryptionSettings;
+  }
+
+  /**
    * Reads the user's client-encryption settings.
    *
    * Cached for a short TTL (60s) and invalidated on every write, so reads on
@@ -31,7 +53,7 @@ export class EncryptionSettingsRepository {
     const cacheKey = this.getCacheKey(userId);
     const cached = await getCachedValue<IClientEncryptionSettings>(cacheKey);
     if (cached !== null) {
-      return cached;
+      return this.reviveDates(cached);
     }
 
     await connectDB();
@@ -46,7 +68,7 @@ export class EncryptionSettingsRepository {
       await setCachedValue(cacheKey, serialized, SETTINGS_CACHE_TTL_SECONDS);
     }
 
-    return serialized;
+    return this.reviveDates(serialized);
   }
 
   static async saveSettings(
@@ -69,7 +91,37 @@ export class EncryptionSettingsRepository {
     // Drop any previously cached value so readers never see stale settings.
     await this.invalidateCache(userId);
 
-    return serialize(settings) as unknown as IClientEncryptionSettings;
+    return this.reviveDates(
+      serialize(settings) as unknown as IClientEncryptionSettings,
+    ) as IClientEncryptionSettings;
+  }
+
+  /**
+   * Compare-and-set binding of the master-key proof hash. Only writes when no
+   * proof is currently bound, so two concurrent bind requests cannot overwrite
+   * one another — the loser re-reads and verifies against the winner's hash.
+   * Returns true when this call performed the bind.
+   */
+  static async bindMasterKeyProofIfAbsent(
+    userId: string,
+    masterKeyProofHash: string,
+  ): Promise<boolean> {
+    await connectDB();
+    const result = await (
+      ClientEncryptionSettingsModel as Model<IClientEncryptionSettings>
+    ).updateOne(
+      {
+        userId,
+        $or: [
+          { masterKeyProofHash: { $exists: false } },
+          { masterKeyProofHash: null },
+          { masterKeyProofHash: "" },
+        ],
+      },
+      { $set: { masterKeyProofHash } },
+    );
+    await this.invalidateCache(userId);
+    return (result.matchedCount ?? 0) > 0;
   }
 
   static async invalidateCache(userId: string): Promise<void> {

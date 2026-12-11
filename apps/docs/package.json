@@ -30,7 +30,7 @@
     "@withink/typescript-config": "workspace:*",
     "babel-plugin-react-compiler": "^1.0.0",
     "eslint": "^9.17.0",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.4.6",
     "prettier": "^3.4.2",
     "tailwindcss": "catalog:",
     "typescript": "catalog:"

@@ -3,11 +3,13 @@
 import * as React from "react";
 import type { CachedEntryMetadata } from "@withink/core/timeline";
 
+import { addDays } from "@/lib/utils/date";
+
 import { useLocalJournal } from "../hooks/use-local-journal";
 import type { DecryptedEntry } from "../services/journal-service";
 import { DashboardHeroSkeleton } from "./dashboard-hero-skeleton";
-import { StreakMarginNote } from "./streak-margin-note";
-import { TodayReflectionCard } from "./today-reflection-card";
+import { DashboardReadouts, type DashboardWeekDay } from "./dashboard-readouts";
+import { TodayObservation } from "./today-observation";
 import { YesterdayBanner } from "./yesterday-banner";
 
 interface DashboardHeroLocalProps {
@@ -15,7 +17,7 @@ interface DashboardHeroLocalProps {
   yesterday: string;
 }
 
-/** Adapts a decrypted local metadata record to the card's entry shape. */
+/** Adapts a decrypted local metadata record to the plate's entry shape. */
 function toPlainEntry(
   meta: CachedEntryMetadata | null,
   date: string,
@@ -38,10 +40,10 @@ function toPlainEntry(
 }
 
 /**
- * Local-first hero: identical layout to the server hero, but today/yesterday
- * and the streak come from the decrypted IndexedDB timeline. A warm cache
- * renders immediately; a cold cache shows the hero skeleton while the
- * background pull fills IndexedDB.
+ * Local-first hero: the same composition as the server hero, but today's
+ * entry, the week strip, and the streak come from the decrypted IndexedDB
+ * timeline. A warm cache renders immediately; a cold cache shows the hero
+ * skeleton while the background pull fills IndexedDB.
  */
 export function DashboardHeroLocal({
   today,
@@ -59,6 +61,14 @@ export function DashboardHeroLocal({
     [todayMeta, today],
   );
 
+  const week = React.useMemo<DashboardWeekDay[]>(() => {
+    const written = new Set(local.timeline.map((entry) => entry.date));
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = addDays(today, index - 6);
+      return { date, written: written.has(date), isToday: date === today };
+    });
+  }, [local.timeline, today]);
+
   // isLoading = first local read; isWarming = first pull filling an empty
   // cache. Both should show the skeleton, never the "write today" empty state.
   if (local.isLoading || local.isWarming) {
@@ -68,13 +78,22 @@ export function DashboardHeroLocal({
   return (
     <>
       {!yesterdayMeta && (
-        <YesterdayBanner yesterday={yesterday} today={today} />
+        <YesterdayBanner
+          yesterday={yesterday}
+          today={today}
+          hasAnyEntries={local.streakData.totalEntries > 0}
+        />
       )}
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-        <TodayReflectionCard entry={todayEntry} today={today} plaintext />
-        <StreakMarginNote currentStreak={local.streakData.currentStreak} />
-      </div>
+      <TodayObservation entry={todayEntry} today={today} plaintext />
+
+      <DashboardReadouts
+        week={week}
+        currentStreak={local.streakData.currentStreak}
+        totalEntries={local.streakData.totalEntries}
+        todayEntry={todayEntry}
+        totalWords={local.streakData.totalWords}
+      />
     </>
   );
 }

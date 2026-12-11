@@ -25,17 +25,17 @@ A neighboring journaling product could not truthfully copy Withink's combined po
 - Daily ritual: write today's single entry in a focused editor; autosave is invisible and offline-resilient; a quiet save indicator is the only feedback.
 - Memory layer: **Flashbacks** surface historical entries, prioritizing entries written exactly one year ago; **Insights** show streaks, yearly heatmap, moods, and patterns without judgment.
 - Content: rich text (Tiptap), mood per entry, images attached to entries and browsed in a media library; full-text search with highlighted matches.
-- Security ritual: optional **Diary Lock** (local passcode PIN) as a second layer beyond login; auto-lock timeouts and tab-switch locking.
+- Security ritual: optional **zero-knowledge encryption** with a Diary Password that never leaves the device.
 - Data ownership: ZIP export (plain text, HTML, images, metadata) via `GET /api/export`; account deletion purges all data.
 - Two surfaces share one product: the app at `app.withink.me` and the marketing/legal site at `withink.me`. Sessions span subdomains via wildcard cookies.
 
 ## Capabilities and Constraints
 
-Confirmed capabilities: email+password and Google sign-in; one-entry-per-day journal with grace-period writing window; rich-text editor with autosave and offline queue; search; flashbacks (anniversary-prioritized, Redis-cached, refreshable); media upload to R2 with deep reference scrubbing on delete; insights; settings (themes, paper-feel scale, security); feedback submission; ZIP export; Diary Lock.
+Confirmed capabilities: email+password and Google sign-in; one-entry-per-day journal with grace-period writing window; rich-text editor with autosave and offline queue; search; flashbacks (anniversary-prioritized, Redis-cached, refreshable); media upload to R2 with deep reference scrubbing on delete; insights; settings (themes, paper-feel scale, security); feedback submission; ZIP export.
 
-Confirmed constraints and business rules: entries are encrypted client-side and the server never decrypts user content (zero-knowledge); only the lock-session token and legacy migration use server decryption; one entry per day (no backfilling outside the grace window, no future entries); strict per-user ownership on every action; media ownership with broken-reference cleanup; rate-limited feedback/auth flows; client input is never trusted.
+Confirmed constraints and business rules: entries are encrypted client-side and the server never decrypts user content (zero-knowledge); only legacy migration uses server decryption; one entry per day (no backfilling outside the grace window, no future entries); strict per-user ownership on every action; media ownership with broken-reference cleanup; rate-limited feedback/auth flows; client input is never trusted.
 
-Pricing (decided in `internal-docs/MONETIZATION_PLAN.md` v1.1, canonical in `@withink/core/plans`): Free forever and local-first; Plus ($4.99/mo · $39/yr) and Pro ($9.99/mo · $79/yr) add cloud sync, backup, more devices, notebooks, photo storage, letters, and export formats. Privacy (zero-knowledge encryption, diary lock, offline writing, search, basic export) is never gated, and nothing created under a higher tier becomes inaccessible on downgrade. Checkout runs through Dodo Payments as merchant of record.
+Pricing (canonical in `packages/core/src/plans.ts`, documented in `internal-docs/MONETIZATION_PLAN.md` v1.2): Free forever with automatic encrypted cloud backup — 1 concurrent signed-in session, 14-day backfill, 1 notebook, 100 MB media, 0 future letters. Plus ($4.99/mo · $39/yr) adds 3 sessions, 90-day backfill, 3 notebooks, 10 GB, and 3 letters; Pro ($9.99/mo · $79/yr) adds unlimited sessions and backfill, 10 notebooks, 50 GB, and unlimited letters, plus appearance extras. The session cap is a best-effort concurrent-session soft-kick, not a durable device registry. Privacy (zero-knowledge encryption, offline writing, search, basic export) is never gated, and nothing created under a higher tier becomes inaccessible on downgrade. Checkout runs through Dodo Payments as merchant of record.
 
 ## Brand Commitments
 

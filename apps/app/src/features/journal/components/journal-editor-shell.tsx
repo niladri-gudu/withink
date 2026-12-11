@@ -1,601 +1,374 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import Link from "next/link";
-import { IconButton } from "@withink/ui/icon-button";
-import {
-  ChevronLeft,
-  Loader2,
-  Maximize2,
-  Minimize2,
-  Notebook,
-} from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import { computeWritingStats } from "@withink/editor";
 
 import { ROUTES } from "@/constants/routes";
-import { decryptText } from "@/lib/crypto-client";
-import { safeStorage } from "@/lib/safe-storage";
-import { formatDisplayDate } from "@/lib/utils/date";
-import { zenAudioService } from "@/lib/zen-audio";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { getLocalDateString } from "@/lib/utils/date";
 import { useEncryption } from "@/providers/encryption-provider";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MoveEntryDialog } from "@/features/notebooks/components/move-entry-dialog";
+import { requestGlobalSearch } from "@/features/search/lib/search-events";
+import { useAppReducedMotion } from "@/features/settings/appearance/use-app-reduced-motion";
 
 import { useAutoSave } from "../hooks/use-auto-save";
-import { useSyncStatus } from "../hooks/use-sync-status";
-import { diaryCacheService } from "../services/diary-cache-service";
-import {
-  loadEditorContent,
-  type EditorLoadPort,
-} from "../services/editor-load";
+import { useCloudRestore } from "../hooks/use-cloud-restore";
+import { useDayNavigation } from "../hooks/use-day-navigation";
+import { useEditorChrome } from "../hooks/use-editor-chrome";
+import { useEditorDocument } from "../hooks/use-editor-document";
+import { useEditorPageActions } from "../hooks/use-editor-page-actions";
+import { useEditorPreferences } from "../hooks/use-editor-preferences";
+import { useEditorShortcuts } from "../hooks/use-editor-shortcuts";
+import { useNotebookFiling } from "../hooks/use-notebook-filing";
+import { useSyncBlockedInfo, useSyncStatus } from "../hooks/use-sync-status";
+import { resolvePrompt } from "../lib/editor-prompt";
+import { createEditorPort } from "../services/editor-load-port";
+import { journalSyncService } from "../services/journal-sync-service";
+import { formatObservationDate } from "./editor/clock";
+import { EditorDocumentView } from "./editor/editor-document-view";
+import { EditorSurfaceStyle } from "./editor/editor-surface-style";
 import { EditorToolbarDock } from "./editor/editor-toolbar-dock";
-import { MoodSelector } from "./mood-selector";
+import { EditorTopBar } from "./editor/editor-top-bar";
+import { PageActionsSheet } from "./editor/page-actions-sheet";
+import { ShortcutsSheet } from "./editor/shortcuts-sheet";
+import { useEditorCaretGuard } from "./editor/use-editor-caret-guard";
+import { useWritingStats } from "./editor/writing-stats";
 import { SaveIndicator } from "./save-indicator";
-
-const TiptapEditor = dynamic(() => import("./editor/tiptap-editor"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex w-full animate-pulse flex-col space-y-4 py-10">
-      <div className="bg-muted/60 h-4 w-[85%] rounded-md" />
-      <div className="bg-muted/60 h-4 w-[95%] rounded-md" />
-      <div className="bg-muted/60 h-4 w-[70%] rounded-md" />
-      <div className="bg-muted/60 h-4 w-[80%] rounded-md" />
-      <div className="bg-muted/60 h-4 w-[60%] rounded-md" />
-    </div>
-  ),
-});
+import { useDateConflicts } from "./sync-conflict-card";
 
 interface Props {
   date: string;
+  /** The viewer's local today — the same bound the server enforces. */
+  today: string;
   initialTitle: string;
-  initialContent: any;
+  initialContent: unknown;
   initialMood: number | null;
   /**
    * Notebook filing target for this day: an existing entry's notebook, or
    * the resolved default/param choice for a not-yet-written day.
    */
   initialNotebookId?: string | null;
-  /** The viewer's notebooks (id + name); the chip/move UI shows when > 1. */
+  /** The viewer's notebooks (id + name); the move control shows when > 1. */
   notebooks?: { id: string; name: string }[];
+  /** Where the back arrow returns to (derived from the entry's origin). */
+  backHref?: string;
+  backLabel?: string;
+  /** The plan's backfill window (legacy server accounts pass it precisely). */
+  backfillDays?: number;
+  /** Keep day-to-day navigation inside the reader's original section. */
+  origin?: "entries" | "notebooks";
 }
 
-/** How long the revealed toolbar lingers on a phone in zen mode. */
-const ZEN_REVEAL_HIDE_MS = 3000;
-/** The app's one scroll container (the shell's <main id="main-content">). */
-const SCROLL_ROOT_ID = "main-content";
-
-/** The one wired port: pure resolver + real cache/crypto implementations. */
-const editorLoadPort: EditorLoadPort = {
-  getLocalDocument: (docDate, key) =>
-    diaryCacheService.getLocalDocument(docDate, key),
-  decryptText: (value, key) => decryptText(value, key),
-  onDecryptError: (scope, err) =>
-    console.error(`Failed to decrypt initial ${scope}:`, err),
-};
-
+/**
+ * The journal editor's composition layer.
+ *
+ * Every asynchronous responsibility lives in a hook with one owner:
+ * `useEditorDocument` (load/mount/repaint), `useAutoSave` (persistence),
+ * `useDayNavigation`, `useEditorChrome`, `useEditorPageActions`,
+ * `useNotebookFiling`, `useCloudRestore`. This component wires them to the
+ * page's markup and owns no effects of its own.
+ */
 export function JournalEditorShell({
   date,
+  today,
   initialTitle,
   initialContent,
   initialMood,
   initialNotebookId,
   notebooks = [],
+  backHref = ROUTES.APP.DASHBOARD,
+  backLabel = "Back to dashboard",
+  backfillDays,
+  origin,
 }: Props) {
-  // Title starts EMPTY and is owned by loadContent below: seeding it from
-  // `initialTitle` would flash server ciphertext on zero-knowledge accounts
-  // during the provider-seed window.
-  const [title, setTitle] = useState("");
-  const [mood, setMood] = useState<number | null>(initialMood);
-  const [notebookId, setNotebookId] = useState<string | null>(
-    initialNotebookId ?? null,
-  );
-  const [moveOpen, setMoveOpen] = useState(false);
-  const [editorContent, setEditorContent] = useState({
-    html: "",
-    text: "",
-    json: {},
-  });
-  const [editorInstance, setEditorInstance] = useState<any>(null);
-  const [editorReady, setEditorReady] = useState(false);
-  /** Ref mirror so async load resolutions see the live instance immediately. */
-  const editorInstanceRef = useRef<any>(null);
-  /** Raw signature of the last payload committed to UI state. */
-  const appliedJsonSigRef = useRef<string | null>(null);
-  /**
-   * Normalized getJSON() snapshot captured the moment the live editor
-   * mounted. A later re-resolution may repaint only while the live document
-   * still equals this snapshot — user typing diverges it and always wins.
-   */
-  const consumedDocSignatureRef = useRef<string | null>(null);
-  const [toolbarBottom, setToolbarBottom] = useState(20);
-  const [isFocusMode, setIsFocusMode] = useState(false);
-
-  const [typewriterEnabled, setTypewriterEnabled] = useState(() => {
-    return safeStorage.getItem("withink-typewriter-enabled") === "true";
-  });
-
-  const [ambientSound, setAmbientSound] = useState<
-    "none" | "rain" | "library" | "forest"
-  >(() => {
-    return (safeStorage.getItem("withink-ambient-sound") as any) || "none";
-  });
-
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  // Zen on phones: all floating chrome hides; tapping the page reveals the
-  // toolbar for a few seconds. Desktop keeps today's always-visible zen.
-  const isMobile = useMediaQuery("(max-width: 767px)");
-  const [toolbarRevealed, setToolbarRevealed] = useState(false);
-  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const scheduleZenHide = useCallback(() => {
-    if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
-    revealTimerRef.current = setTimeout(
-      () => setToolbarRevealed(false),
-      ZEN_REVEAL_HIDE_MS,
-    );
-  }, []);
-
-  const revealZenToolbar = useCallback(() => {
-    setToolbarRevealed(true);
-    scheduleZenHide();
-  }, [scheduleZenHide]);
-
-  // Both entry points (header button, toolbar exit) route through here so a
-  // fresh zen session always starts with chrome hidden — no reset effect.
-  const toggleFocusMode = useCallback(() => {
-    setToolbarRevealed(false);
-    if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
-    setIsFocusMode((prev) => !prev);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
-    };
-  }, []);
-
-  // Typing (each snapshot tick) keeps the revealed toolbar alive; it tucks
-  // itself away once the writer settles back into the page.
-  useEffect(() => {
-    if (isFocusMode && isMobile && toolbarRevealed && editorContent.text) {
-      scheduleZenHide();
-    }
-  }, [
-    editorContent.html,
-    editorContent.text,
-    isFocusMode,
-    isMobile,
-    toolbarRevealed,
-    scheduleZenHide,
-  ]);
-
-  // Sync settings to local storage
-  useEffect(() => {
-    safeStorage.setItem(
-      "withink-typewriter-enabled",
-      String(typewriterEnabled),
-    );
-  }, [typewriterEnabled]);
-
-  useEffect(() => {
-    safeStorage.setItem("withink-ambient-sound", ambientSound);
-  }, [ambientSound]);
-
-  // Scroll progress of THE scroll container (the shell's <main> — the window
-  // itself never scrolls in this layout), rAF-throttled so we only re-render
-  // when the value actually changes.
-  useEffect(() => {
-    const scroller = document.getElementById(SCROLL_ROOT_ID);
-    if (!scroller) return;
-
-    let rafId: number | null = null;
-    let lastProgress = -1;
-
-    const handleScroll = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        const totalHeight = scroller.scrollHeight - scroller.clientHeight;
-        const progress =
-          totalHeight <= 0
-            ? 0
-            : Math.min((scroller.scrollTop / totalHeight) * 100, 100);
-        if (progress !== lastProgress) {
-          lastProgress = progress;
-          setScrollProgress(progress);
-        }
-      });
-    };
-
-    scroller.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => {
-      scroller.removeEventListener("scroll", handleScroll);
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  // Escape leaves zen (keyboard users shouldn't have to hunt for the exit).
-  useEffect(() => {
-    if (!isFocusMode) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsFocusMode(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isFocusMode]);
-
-  // Ambient sound management
-  useEffect(() => {
-    if (isFocusMode && ambientSound !== "none") {
-      zenAudioService.startAmbientLandscape(ambientSound);
-    } else {
-      zenAudioService.stopAmbientLandscape();
-    }
-    return () => {
-      zenAudioService.stopAmbientLandscape();
-    };
-  }, [isFocusMode, ambientSound]);
-
-  // Mechanical typing sounds keydown listener
-  useEffect(() => {
-    if (!isFocusMode || !typewriterEnabled) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Escape") return;
-      const ignoreKeys = [
-        "Shift",
-        "Control",
-        "Alt",
-        "Meta",
-        "CapsLock",
-        "ArrowUp",
-        "ArrowDown",
-        "ArrowLeft",
-        "ArrowRight",
-      ];
-      if (ignoreKeys.includes(e.key)) return;
-
-      zenAudioService.playTypewriterClick();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isFocusMode, typewriterEnabled]);
-
   const { isClientEncrypted, masterKey, encryptionSettingsSeeded } =
     useEncryption();
-  const [decryptedContent, setDecryptedContent] = useState<any>(null);
 
-  // Resolve what the editor displays for THIS date. Every branch decision
-  // lives in the pure resolver so the unseeded / keyless windows can never
-  // feed server ciphertext into a mounting Tiptap ("content" seeds the doc
-  // at creation only — a later prop change cannot heal a mounted editor).
-  useEffect(() => {
-    let cancelled = false;
+  const port = useMemo(
+    () => createEditorPort(isClientEncrypted),
+    [isClientEncrypted],
+  );
 
-    void loadEditorContent(
-      {
-        seeded: encryptionSettingsSeeded,
-        isClientEncrypted,
-        masterKey,
-        date,
-        initialTitle,
-        initialContent,
-        initialNotebookId,
-      },
-      editorLoadPort,
-    )
-      .then((outcome) => {
-        if (cancelled || outcome.kind === "wait") return;
+  const filing = useNotebookFiling({
+    isClientEncrypted,
+    initialNotebooks: notebooks,
+    initialNotebookId,
+  });
 
-        // Deduplicate repeated resolutions carrying identical payloads:
-        // identity-churn from streamed RSC refreshes must not reset state.
-        const nextSignature = JSON.stringify(outcome.contentJson);
-        if (nextSignature === appliedJsonSigRef.current) return;
-        appliedJsonSigRef.current = nextSignature;
-
-        if (outcome.commitTitle !== undefined) setTitle(outcome.commitTitle);
-        if ("mood" in outcome) setMood(outcome.mood ?? null);
-        if ("notebookId" in outcome) {
-          setNotebookId(outcome.notebookId ?? null);
-        }
-
-        const liveEditor = editorInstanceRef.current;
-        if (!liveEditor) {
-          // First visibility: hand off to React; the mount consumes these.
-          setDecryptedContent(outcome.contentJson);
-          setEditorContent(outcome.editorSeed);
-          return;
-        }
-
-        // A mounted editor still shows an older resolution (the historical
-        // race shape). Repaint ONLY while its document equals the mount-time
-        // snapshot — user typing diverges it and always wins. Uses the same
-        // wholesale command path the revision-restore feature proved.
-        const untouched =
-          consumedDocSignatureRef.current !== null &&
-          JSON.stringify(liveEditor.getJSON()) ===
-            consumedDocSignatureRef.current;
-        if (!untouched) return;
-
-        liveEditor.commands.setContent(outcome.contentJson);
-        consumedDocSignatureRef.current =
-          JSON.stringify(liveEditor.getJSON());
-        setDecryptedContent(outcome.contentJson);
-      })
-      .catch((err) => {
-        console.error("Failed to load entry content:", err);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    encryptionSettingsSeeded,
+  const doc = useEditorDocument({
+    date,
     initialTitle,
     initialContent,
+    initialMood,
     initialNotebookId,
     isClientEncrypted,
     masterKey,
-    date,
-  ]);
+    seeded: encryptionSettingsSeeded,
+    port,
+    notebookId: filing.notebookId,
+    setNotebookId: filing.setNotebookId,
+  });
 
-  // Setup scroll-padding for visual viewport (keyboard avoidance on mobile/Safari).
-  // The <style> element is created once and mutated in place instead of being
-  // appended/removed on every toolbar/viewport change.
-  const scrollPaddingStyleRef = useRef<HTMLStyleElement | null>(null);
-  useEffect(() => {
-    const topBuffer = isFocusMode ? 40 : 72;
-    const bottomBuffer = toolbarBottom + 120;
-    document.documentElement.style.scrollPaddingTop = `${topBuffer}px`;
-    document.documentElement.style.scrollPaddingBottom = `${bottomBuffer}px`;
+  // Focus mode, typewriter scrolling and the ambience are device preferences,
+  // not per-visit moods: the hook survives day navigation (which remounts this
+  // shell) and reloads, and persists each change itself.
+  const {
+    isFocusMode,
+    setIsFocusMode,
+    typewriterEnabled,
+    setTypewriterEnabled,
+    ambientSound,
+    setAmbientSound,
+  } = useEditorPreferences();
 
-    if (!scrollPaddingStyleRef.current) {
-      const style = document.createElement("style");
-      style.dataset.withinkScrollPadding = "true";
-      scrollPaddingStyleRef.current = style;
-    }
-    scrollPaddingStyleRef.current.innerHTML = `
-      .prose-container p, .prose-container div[contenteditable] > * {
-        scroll-margin-top: ${topBuffer}px;
-        scroll-margin-bottom: ${bottomBuffer}px;
-      }
-    `;
-    if (!scrollPaddingStyleRef.current.isConnected) {
-      document.head.appendChild(scrollPaddingStyleRef.current);
-    }
+  /** Reading mode: the same editor instance, made non-editable. */
+  const [isRead, setIsRead] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [toolbarBottom, setToolbarBottom] = useState(20);
+  /** The moment the latest save began — the rest-corner dot only appears once
+   * it has settled and the readout above it faded. */
+  const [lastSaveAt, setLastSaveAt] = useState(0);
 
-    return () => {
-      document.documentElement.style.scrollPaddingTop = "0px";
-      document.documentElement.style.scrollPaddingBottom = "0px";
-      if (
-        scrollPaddingStyleRef.current &&
-        document.head.contains(scrollPaddingStyleRef.current)
-      ) {
-        document.head.removeChild(scrollPaddingStyleRef.current);
-      }
-      scrollPaddingStyleRef.current = null;
-    };
-  }, [toolbarBottom, isFocusMode]);
+  /** The writing column — the dialogue zone on phones in focus mode. */
+  const editorZoneRef = useRef<HTMLDivElement>(null);
 
-  // Keyboard avoidance moved into EditorToolbarDock (shared with the letter
-  // composer); it reports the offset back via onBottomChange, which feeds
-  // the scroll-padding effect above so the caret never hides behind chrome.
+  const chrome = useEditorChrome({
+    editorZoneRef,
+    isFocusMode,
+    setIsFocusMode,
+    typewriterEnabled,
+    ambientSound,
+    documentText: doc.editorContent.text,
+    documentHtml: doc.editorContent.html,
+  });
 
-  const isUnlocked = editorReady && decryptedContent !== null;
-  const canEncrypt = isClientEncrypted ? !!masterKey : true;
+  const nav = useDayNavigation({ date, today, backfillDays, origin });
 
-  // Stable callbacks so the memoized TiptapEditor doesn't re-render when the
-  // shell updates (e.g. title/mood/scroll changes).
-  const handleEditorReady = useCallback((editor: any) => {
-    editorInstanceRef.current = editor;
-    consumedDocSignatureRef.current = JSON.stringify(editor.getJSON());
-    setEditorInstance(editor);
-    setEditorReady(true);
-  }, []);
+  const syncState = useSyncStatus(date);
+  const blockedInfo = useSyncBlockedInfo(date);
+  const { conflict: dateConflict, refresh: refreshDateConflict } =
+    useDateConflicts(date);
+
+  const retryBlockedSync = useCallback(() => {
+    if (masterKey) void journalSyncService.retryBlocked(masterKey);
+  }, [masterKey]);
 
   const saveStatus = useAutoSave(
     {
       date,
-      title,
-      mood,
-      contentHtml: editorContent.html,
-      contentText: editorContent.text,
-      contentJson: editorContent.json,
-      notebookId: notebookId ?? undefined,
+      title: doc.title,
+      mood: doc.mood,
+      contentHtml: doc.editorContent.html,
+      contentText: doc.editorContent.text,
+      contentJson: doc.editorContent.json,
+      notebookId: filing.notebookId ?? undefined,
     },
     1500,
-    isUnlocked && canEncrypt,
+    doc.canSafelySave,
+    // Defense in depth: the persistence/sync boundary refuses to write even if
+    // a future caller mounts a "writable" editor without a safe resolution.
+    doc.canSafelySave,
+    doc.getLiveData,
   );
-  const syncState = useSyncStatus(date);
 
-  const reduceMotion = useReducedMotion();
+  const restore = useCloudRestore({
+    date,
+    masterKey,
+    onRestored: doc.retryLoad,
+  });
+
+  const masterKeyAvailable = isClientEncrypted ? !!masterKey : true;
+
+  /** Something exists to read, print or copy. */
+  const hasPageContent =
+    doc.editorContent.text.trim().length > 0 || doc.title.trim().length > 0;
+
+  const closeActions = useCallback(() => setActionsOpen(false), []);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+
+  const actions = useEditorPageActions({
+    date,
+    title: doc.title,
+    mood: doc.mood,
+    contentJson: doc.editorContent.json,
+    editorInstanceRef: doc.editorInstanceRef,
+    hasPageContent,
+    isRead,
+    setIsRead,
+    setIsFocusMode,
+    closeActions,
+  });
+
+  useEditorShortcuts({
+    isRead,
+    toggleFocusMode: chrome.toggleFocusMode,
+    openShortcuts,
+  });
+
+  // Live stats come from the mounted editor; until it reports, fall back to
+  // the loaded snapshot so a freshly-opened saved entry never shows "0 words".
+  const liveStats = useWritingStats(
+    doc.editorInstance as unknown as Editor | null,
+  );
+  const stats = useMemo(() => {
+    if (doc.editorInstance && liveStats.words > 0) return liveStats;
+    const fallback = computeWritingStats({ text: doc.editorContent.text });
+    return {
+      words: fallback.wordCount,
+      characters: fallback.characters,
+      paragraphs: fallback.paragraphs,
+      minutes: fallback.readingMinutes,
+    };
+  }, [doc.editorInstance, liveStats, doc.editorContent.text]);
+
+  const reduceMotion = useAppReducedMotion();
+
+  // The observation date, in the viewer's local "today" (never the server's).
+  const observation = useMemo(
+    () => formatObservationDate(date, getLocalDateString()),
+    [date],
+  );
+  const prompt = useMemo(() => resolvePrompt(date, new Date()), [date]);
 
   // On phones in zen, ALL floating chrome hides until the page is tapped;
   // desktop keeps its familiar dimmed-but-present chrome.
-  const zenHidesChrome = isFocusMode && isMobile;
-  const toolbarVisible = !zenHidesChrome || toolbarRevealed;
-  const headerVisible = !zenHidesChrome;
+  const zenHidesChrome = chrome.zenHidesChrome;
+  const toolbarVisible = !zenHidesChrome || chrome.toolbarRevealed;
+
+  // Keep the caret above the keyboard and the floating dock. This owns the
+  // scroller's scroll-padding too (the shell's <main> is the only scroller).
+  useEditorCaretGuard(doc.editorInstance, {
+    dockOffset: toolbarBottom,
+    reserveDock: toolbarVisible && !isRead,
+  });
+
+  /** Reading mode only exists once there is something to read. */
+  const canReadPage = doc.isUnlocked && !doc.loadFailure && hasPageContent;
 
   return (
     <div className="relative flex min-h-full w-full flex-col">
-      {/* Ruled ledger paper, scoped to the writing surface */}
-      <div
-        aria-hidden="true"
-        className="ledger-rules pointer-events-none absolute inset-0"
+      <EditorSurfaceStyle />
+
+      <EditorTopBar
+        visible={!zenHidesChrome}
+        date={date}
+        observation={observation}
+        backHref={backHref}
+        backLabel={backLabel}
+        previousDay={nav.previousDay}
+        nextDay={nav.nextDay}
+        onNavigate={nav.navigateToDay}
+        notebookName={filing.notebookName}
+        notebookCount={filing.notebookOptions.length}
+        onOpenMove={() => setMoveOpen(true)}
+        saveStatus={saveStatus}
+        syncState={syncState}
+        blockedReason={blockedInfo?.reason ?? null}
+        onSaveStart={setLastSaveAt}
+        onRetrySync={retryBlockedSync}
+        stats={stats}
+        zenHidesChrome={zenHidesChrome}
+        isRead={isRead}
+        canReadPage={canReadPage}
+        onToggleRead={actions.toggleReadMode}
+        isFocusMode={isFocusMode}
+        onToggleFocus={chrome.toggleFocusMode}
+        onOpenActions={() => setActionsOpen(true)}
+        scrolled={chrome.scrolled}
+        reduceMotion={reduceMotion}
       />
 
-      {/* Single scroll-progress hairline (the only fixed top layer) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-0.5">
-        <div
-          className="bg-accent h-full transition-all duration-100 ease-out"
-          style={{ width: `${scrollProgress}%` }}
-        />
-      </div>
-
-      {/* Editor header row: back · date · save state (phones) · zen.
-          Sticky inside the shell's scroll container; hides entirely on
-          phones in zen. */}
-      <AnimatePresence>
-        {headerVisible && (
-          <motion.header
-            key="editor-header"
-            initial={false}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.15 }}
-            className="border-border/40 bg-background/85 sticky top-0 z-20 w-full border-b backdrop-blur-md"
-          >
-            <div className="mx-auto flex h-12 w-full max-w-3xl items-center gap-1.5 px-3 sm:px-6">
-              <IconButton
-                asChild
-                variant="ghost"
-                aria-label="Back to dashboard"
-                className="-ml-2 shrink-0"
-              >
-                <Link href={ROUTES.APP.DASHBOARD}>
-                  <ChevronLeft className="h-5 w-5" />
-                </Link>
-              </IconButton>
-
-              <time className="text-muted-foreground/70 font-hand truncate text-lg leading-none">
-                {formatDisplayDate(date)}
-              </time>
-
-              {/* Quiet filing chip: which notebook this page belongs to.
-                  Tap to move — only offered when there's more than one. */}
-              {notebooks.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setMoveOpen(true)}
-                  aria-label={`Filed under ${
-                    notebooks.find((n) => n.id === notebookId)?.name ??
-                    "notebook"
-                  }. Change notebook`}
-                  className="text-muted-foreground/60 hover:text-accent focus-visible:ring-ring hover:border-accent/40 inline-flex h-8 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-transparent px-1.5 font-serif text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <Notebook aria-hidden="true" className="h-3 w-3 shrink-0" />
-                  <span className="max-w-[7rem] truncate sm:max-w-[10rem]">
-                    {notebooks.find((n) => n.id === notebookId)?.name ??
-                      "Notebook"}
-                  </span>
-                </button>
-              )}
-
-              <div className="min-w-2 flex-1" />
-
-              {/* Quiet inline save state lives up here on phones — the
-                  bottom-right pill competes with the toolbar and keyboard. */}
-              <span className="sm:hidden">
-                <SaveIndicator
-                  status={saveStatus}
-                  syncState={syncState}
-                  variant="inline"
-                />
-              </span>
-
-              <IconButton
-                variant="ghost"
-                aria-label={
-                  isFocusMode ? "Exit Zen focus mode" : "Enter Zen focus mode"
-                }
-                title={isFocusMode ? "Exit Focus Mode" : "Zen Focus Mode"}
-                onClick={toggleFocusMode}
-                className="shrink-0"
-              >
-                {isFocusMode ? (
-                  <Minimize2 className="text-accent h-5 w-5" />
-                ) : (
-                  <Maximize2 className="h-5 w-5" />
-                )}
-              </IconButton>
-            </div>
-          </motion.header>
-        )}
-      </AnimatePresence>
-
-      {/* Writing column — the editor owns this surface end to end; the
-          max-w-3xl measure below is reading comfort, not shell padding.
-          (A div, not <main>: the shell's skip-link target is the landmark.) */}
-      <div
-        className="relative z-10 mx-auto w-full max-w-3xl flex-grow px-4 pt-5 pb-[32vh] sm:px-6 sm:pt-8"
-        onPointerUp={() => {
-          if (zenHidesChrome) {
-            revealZenToolbar();
-          }
-        }}
-      >
-        <div className="flex flex-col">
-          <input
-            placeholder="Untitled Log"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="Journal entry title"
-            className={`text-foreground placeholder:text-muted-foreground/30 mb-3 w-full bg-transparent font-serif leading-tight font-bold tracking-tight transition-all outline-none ${
-              isFocusMode
-                ? "text-3xl opacity-80 focus:opacity-100 sm:text-4xl"
-                : "text-4xl sm:text-5xl"
-            }`}
-          />
-
-          {/* Mood sits directly beneath the title, comfortably above the
-              fold, with full 44px thumb targets. */}
-          {!isFocusMode && (
-            <div className="mb-2 flex items-center">
-              <MoodSelector selected={mood} onSelect={setMood} />
-            </div>
-          )}
-
-          {/* Editor Container */}
-          <div className="prose-container mt-6">
-            {decryptedContent !== null ? (
-              <TiptapEditor
-                key={date}
-                content={decryptedContent}
-                onChange={setEditorContent}
-                onEditorReady={handleEditorReady}
-              />
-            ) : (
-              <div className="flex items-center justify-center py-20">
-                <Loader2 className="text-accent h-6 w-6 animate-spin" />
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <EditorDocumentView
+        doc={doc}
+        date={date}
+        editorZoneRef={editorZoneRef}
+        isRead={isRead}
+        isFocusMode={isFocusMode}
+        reduceMotion={reduceMotion}
+        prompt={prompt}
+        notebookName={filing.notebookName}
+        notebookCount={filing.notebookOptions.length}
+        onOpenMove={() => setMoveOpen(true)}
+        dateConflict={dateConflict}
+        masterKeyAvailable={masterKeyAvailable}
+        onResolvedConflict={refreshDateConflict}
+        onRestoreFromCloud={() => restore.setRestoreOpen(true)}
+        zenHidesChrome={zenHidesChrome}
+        onRevealZen={chrome.revealZenToolbar}
+        toolbarVisible={toolbarVisible}
+        toolbarBottom={toolbarBottom}
+        saveStatus={saveStatus}
+        syncState={syncState}
+        blockedReason={blockedInfo?.reason ?? null}
+        onRetrySync={retryBlockedSync}
+      />
 
       {/* Floating formatting toolbar — the dock owns fixed bottom chrome
           (positioning, keyboard avoidance, motion) for every writing
           surface. On phones in zen it stays hidden until the page is
-          tapped; the offset feeds the caret's scroll-padding below. */}
+          tapped; it fades while typing and returns on a pause or selection.
+          Its offset feeds the caret's scroll-padding above. */}
       <EditorToolbarDock
-        editor={editorInstance}
-        visible={toolbarVisible}
+        editor={doc.editorInstance}
+        visible={toolbarVisible && !isRead}
         onBottomChange={setToolbarBottom}
-        isFocusMode={isFocusMode}
-        onToggleFocusMode={toggleFocusMode}
+        isFocusMode={isFocusMode && !isRead}
+        onToggleFocusMode={chrome.toggleFocusMode}
         typewriterEnabled={typewriterEnabled}
         onToggleTypewriter={() => setTypewriterEnabled(!typewriterEnabled)}
         ambientSound={ambientSound}
         onChangeAmbientSound={setAmbientSound}
+        selection={doc.selection}
+        blockState={doc.blockState}
+        dimWhenIdle
       />
 
-      {/* Save status pill — sm+ only (phones read the quiet inline line in
-          the header). Dims but stays findable in zen. */}
-      <div
-        className={`pointer-events-auto fixed right-6 bottom-6 z-40 hidden transition-opacity duration-300 sm:block ${
-          isFocusMode ? "opacity-30 hover:opacity-100" : "opacity-100"
-        }`}
-      >
-        <SaveIndicator status={saveStatus} syncState={syncState} />
+      {/* At rest the save readout hands its corner to a single dot. */}
+      <div className="pointer-events-none fixed right-[calc(1.25rem+var(--shell-inset,0px))] bottom-5 z-40 hidden sm:block">
+        <SaveIndicator
+          key={lastSaveAt}
+          status={saveStatus}
+          syncState={syncState}
+          blockedReason={blockedInfo?.reason ?? null}
+          onRetry={retryBlockedSync}
+          variant="resting"
+        />
       </div>
+
+      {/* Per-page actions: reading mode, print, copy, Markdown export and the
+          shortcut help. Reading mode and these actions are only reachable
+          once the page is decrypted and on screen. */}
+      <PageActionsSheet
+        open={actionsOpen}
+        onOpenChange={setActionsOpen}
+        isRead={isRead}
+        hasContent={hasPageContent}
+        onToggleRead={() => {
+          actions.toggleReadMode();
+          setActionsOpen(false);
+        }}
+        onPrint={actions.handlePrint}
+        onCopy={() => void actions.handleCopy()}
+        onExport={actions.handleExport}
+        onShowShortcuts={() => {
+          setActionsOpen(false);
+          setShortcutsOpen(true);
+        }}
+        onSearch={() => {
+          setActionsOpen(false);
+          requestGlobalSearch();
+        }}
+        isFocusMode={isFocusMode}
+        onToggleFocus={() => {
+          setActionsOpen(false);
+          if (!isRead) chrome.toggleFocusMode();
+        }}
+      />
+
+      <ShortcutsSheet open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       {/* Move-to-notebook dialog (the ONE shared implementation): re-filing
           is an explicit server action — autosave never moves an existing
@@ -604,9 +377,28 @@ export function JournalEditorShell({
         open={moveOpen}
         onOpenChange={setMoveOpen}
         date={date}
-        notebooks={notebooks}
-        currentNotebookId={notebookId}
-        onMoved={setNotebookId}
+        notebooks={filing.notebookOptions}
+        currentNotebookId={filing.notebookId}
+        onMoved={filing.setNotebookId}
+      />
+
+      {/* Corrupt-entry recovery: explicit, confirmed, backup-preserving. */}
+      <ConfirmDialog
+        open={restore.restoreOpen}
+        onOpenChange={restore.setRestoreOpen}
+        title="Restore this page from the cloud?"
+        description={
+          <>
+            Withink will replace this device&apos;s unreadable copy of this page
+            with the encrypted copy from your account. A backup of the current
+            device copy is kept first. This only runs if nothing here is waiting
+            to sync.
+          </>
+        }
+        confirmLabel="Restore from cloud"
+        cancelLabel="Keep trying"
+        pending={restore.restoring}
+        onConfirm={() => void restore.restoreFromCloud()}
       />
     </div>
   );

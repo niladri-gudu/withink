@@ -12,7 +12,6 @@ const bootstrap: MobileBootstrap = {
     verificationCiphertext: "a".repeat(24) + ":" + "b".repeat(32),
     kdfIterations: 600_000,
   },
-  lock: { isLockEnabled: true, autoLockTimeout: 300, hasPasscode: true },
 };
 
 describe("buildLocalProfile", () => {
@@ -30,12 +29,6 @@ describe("buildLocalProfile", () => {
       createdAt: "2026-11-27T10:00:00.000Z",
       updatedAt: "2026-11-27T10:00:00.000Z",
       encryption: bootstrap.encryption,
-      lock: {
-        isLockEnabled: true,
-        hasPasscode: true,
-        autoLockTimeout: 300,
-        lockOnTabHide: false,
-      },
       user: {
         id: "user-1",
         name: "Ada",
@@ -46,19 +39,13 @@ describe("buildLocalProfile", () => {
     });
   });
 
-  it("preserves identity, creation time and the device lock-on-hide choice", () => {
+  it("preserves identity and creation time", () => {
     const existing: LocalProfile = {
       id: "user-1",
       accountId: "account-9",
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
       encryption: bootstrap.encryption,
-      lock: {
-        isLockEnabled: true,
-        hasPasscode: true,
-        autoLockTimeout: 2400,
-        lockOnTabHide: true,
-      },
       user: { id: "user-1", name: "Ada", email: "ada@example.com" },
       lastKnownPlan: "free",
       planCheckedAt: "2026-01-01T00:00:00.000Z",
@@ -74,7 +61,6 @@ describe("buildLocalProfile", () => {
     expect(profile.accountId).toBe("account-9");
     expect(profile.createdAt).toBe("2026-01-01T00:00:00.000Z");
     expect(profile.updatedAt).toBe("2026-11-27T11:00:00.000Z");
-    expect(profile.lock.lockOnTabHide).toBe(true);
     expect(profile.lastKnownPlan).toBe("pro");
   });
 });

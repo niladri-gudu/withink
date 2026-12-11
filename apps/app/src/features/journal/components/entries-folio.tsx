@@ -1,6 +1,3 @@
-"use client";
-
-import { Card } from "@withink/ui/card";
 import { cn } from "@withink/utils";
 
 interface EntriesFolioProps {
@@ -14,66 +11,47 @@ interface EntriesFolioProps {
 }
 
 /**
- * The calendar's at-a-glance metrics. One component, two settings sharing a
- * single data source: phones read it as a one-line folio row under the
- * compact month pager; md+ keeps the ruled three-up stat card (the original
- * desktop presentation, unchanged).
+ * The record readout: streak, entries, and average words as instrument stat
+ * rows — a `text-readout` label above a tabular numeral, divided by
+ * hairlines. One row on phones, a stacked column in the desktop rail.
  */
 export function EntriesFolio({ streakData, className }: EntriesFolioProps) {
   const stats = [
-    { label: "Streak", value: streakData.currentStreak },
-    { label: "Entries", value: streakData.totalEntries },
-    { label: "Avg words", value: streakData.averageWords },
+    {
+      label: "Streak",
+      value: streakData.currentStreak.toString(),
+      unit: streakData.currentStreak === 1 ? "day" : "days",
+    },
+    {
+      label: "Entries",
+      value: streakData.totalEntries.toLocaleString("en-US"),
+    },
+    {
+      label: "Avg words",
+      value: streakData.averageWords.toLocaleString("en-US"),
+    },
   ];
 
   return (
-    <>
-      {/* Phone: one-line folio row */}
-      <p
-        className={cn(
-          "text-muted-foreground/70 border-border/60 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-xl border px-4 py-3 font-serif text-sm lg:hidden",
-          className,
-        )}
-      >
-        {stats.map((stat, idx) => (
-          <span key={stat.label} className="flex items-baseline gap-1.5">
-            {idx > 0 && (
-              <span aria-hidden="true" className="text-border mr-2">
-                ·
+    <dl
+      className={cn(
+        "border-border divide-border grid grid-cols-3 divide-x border-y",
+        className,
+      )}
+    >
+      {stats.map((stat) => (
+        <div key={stat.label} className="px-4 py-3 lg:px-[var(--surface-pad)]">
+          <dt className="text-readout text-muted-foreground">{stat.label}</dt>
+          <dd className="text-foreground mt-1.5 font-serif text-2xl leading-none font-semibold tracking-[-0.02em] tabular-nums lg:text-[1.75rem]">
+            {stat.value}
+            {stat.unit && (
+              <span className="text-muted-foreground ml-1 font-sans text-xs font-normal tracking-normal">
+                {stat.unit}
               </span>
             )}
-            <span className="text-foreground font-bold">{stat.value}</span>
-            <span className="text-running-head">{stat.label}</span>
-          </span>
-        ))}
-      </p>
-
-      {/* Desktop: ruled three-up card */}
-      <Card
-        className={cn(
-          "border-border hidden overflow-hidden rounded-xl border lg:block",
-          className,
-        )}
-      >
-        <div className="grid grid-cols-3">
-          {stats.map((stat, idx) => (
-            <div
-              key={stat.label}
-              className={cn(
-                "border-border/70 p-4 text-center",
-                idx > 0 && "border-border/70 border-l",
-              )}
-            >
-              <span className="text-foreground font-serif text-3xl font-bold">
-                {stat.value}
-              </span>
-              <p className="text-running-head text-muted-foreground/70 mt-1">
-                {stat.label}
-              </p>
-            </div>
-          ))}
+          </dd>
         </div>
-      </Card>
-    </>
+      ))}
+    </dl>
   );
 }

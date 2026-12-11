@@ -48,9 +48,6 @@ async function main() {
   const enc = await db
     .collection("clientencryptionsettings")
     .findOne({ userId: userIdStr });
-  const lock = await db
-    .collection("locksettings")
-    .findOne({ userId: userIdStr });
   const entryCount = await db
     .collection("entries")
     .countDocuments({ userId: userIdStr });
@@ -77,7 +74,7 @@ async function main() {
   );
   console.log(`entries     : ${entryCount}`);
   console.log(
-    `lock enabled: ${lock.isLockEnabled} (passcodeHash present: ${!!lock.passcodeHash})`,
+    `proof bound : ${!!enc.masterKeyProofHash} (masterKeyProofHash present)`,
   );
 
   // Decrypt the master key with the diary password.

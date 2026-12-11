@@ -6,7 +6,6 @@ import { r2 } from "@/lib/r2";
 import { getRequestSession } from "@/lib/request-cache";
 import { apiError } from "@/server/api-error";
 import { logger } from "@/server/logger";
-import { LockService } from "@/features/lock/services/lock-service";
 
 import { requireApiSession } from "../../_lib";
 
@@ -18,8 +17,8 @@ type RouteContext = { params: Promise<{ key: string[] }> };
  *
  * Previously these objects were fetched straight from the public R2 domain,
  * so anyone holding a URL kept permanent access. Now the only stable URL is
- * this route: it requires a session, an unlocked diary, and an object key
- * under the caller's own namespace.
+ * this route: it requires a session and an object key under the caller's own
+ * namespace.
  */
 export async function GET(_request: Request, context: RouteContext) {
   try {
@@ -45,11 +44,6 @@ export async function GET(_request: Request, context: RouteContext) {
       key.startsWith(`${envPrefix}system/${userId}/`);
     if (!owned) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    const unlocked = await LockService.isRequestUnlocked(userId, true);
-    if (!unlocked) {
-      return apiError("LOCKED", "Locked");
     }
 
     const object = await r2.send(

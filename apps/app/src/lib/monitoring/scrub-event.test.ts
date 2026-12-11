@@ -70,6 +70,22 @@ describe("scrubSentryEvent", () => {
     );
   });
 
+  it("redacts grouped and contiguous base32 recovery codes", () => {
+    const grouped = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ23-4567";
+    const contiguous = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const event = {
+      message: `recovery ${grouped}`,
+      exception: { values: [{ value: `code ${contiguous}` }] },
+    };
+
+    const scrubbed = scrubSentryEvent(event);
+
+    expect(scrubbed.message).toBe("recovery [REDACTED_RECOVERY_CODE]");
+    expect(scrubbed.exception.values[0]?.value).toBe(
+      "code [REDACTED_RECOVERY_CODE]",
+    );
+  });
+
   it("passes primitives through untouched", () => {
     expect(scrubSentryEvent(null)).toBeNull();
     expect(scrubSentryEvent(42)).toBe(42);

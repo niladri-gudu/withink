@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getRequestSession } from "@/lib/request-cache";
 import { rateLimit } from "@/server/rate-limit";
 import { EncryptionSettingsRepository } from "@/features/encryption/repositories/encryption-settings-repository";
-import { LockRepository } from "@/features/lock/repositories/lock-repository";
 
 import { GET } from "./route";
 
@@ -22,10 +21,6 @@ vi.mock(
   }),
 );
 
-vi.mock("@/features/lock/repositories/lock-repository", () => ({
-  LockRepository: { getSettings: vi.fn() },
-}));
-
 const mockSession = {
   user: { id: "user-1", name: "Tester", email: "tester@example.com" },
 };
@@ -42,12 +37,6 @@ describe("GET /api/mobile/bootstrap", () => {
       kdfIterations: 600_000,
       userId: "user-1",
     } as never);
-    vi.mocked(LockRepository.getSettings).mockResolvedValue({
-      isLockEnabled: true,
-      autoLockTimeout: 300,
-      passcodeHash: "server-only-hash",
-      unlockProofHash: "server-only-proof-hash",
-    } as never);
   });
 
   it("rejects an unauthenticated request", async () => {
@@ -63,7 +52,7 @@ describe("GET /api/mobile/bootstrap", () => {
     expect(res.status).toBe(429);
   });
 
-  it("returns only safe encryption and lock fields", async () => {
+  it("returns only safe encryption fields", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -76,10 +65,10 @@ describe("GET /api/mobile/bootstrap", () => {
         verificationCiphertext: "iv:tag:cipher",
         kdfIterations: 600_000,
       },
-      lock: { isLockEnabled: true, autoLockTimeout: 300, hasPasscode: true },
     });
+    expect(body).not.toHaveProperty("lock");
     expect(body).not.toHaveProperty("encryption.passcodeHash");
-    expect(body).not.toHaveProperty("lock.unlockProofHash");
+    expect(body).not.toHaveProperty("encryption.masterKeyProofHash");
     expect(JSON.stringify(body)).not.toContain("server-only");
   });
 
@@ -87,16 +76,11 @@ describe("GET /api/mobile/bootstrap", () => {
     vi.mocked(EncryptionSettingsRepository.getSettings).mockResolvedValue(
       null as never,
     );
-    vi.mocked(LockRepository.getSettings).mockResolvedValue(null as never);
     const res = await GET();
     const body = await res.json();
     expect(body.encryption).toMatchObject({
       isClientEncrypted: false,
       kdfIterations: 100_000,
-    });
-    expect(body.lock).toMatchObject({
-      isLockEnabled: false,
-      hasPasscode: false,
     });
   });
 });

@@ -6,7 +6,6 @@ import { getRequestSession } from "@/lib/request-cache";
 import { handleError } from "@/server/errors";
 import { rateLimit } from "@/server/rate-limit";
 import { dateStringSchema } from "@/features/journal/validation/entry-schema";
-import { LockService } from "@/features/lock/services/lock-service";
 
 import {
   NotebookLimitError,
@@ -31,11 +30,6 @@ export async function listNotebooksAction(): Promise<{
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const notebooks = await NotebooksService.listNotebooks(session.user.id);
     return { success: true, data: notebooks };
   } catch (err) {
@@ -56,11 +50,6 @@ export async function createNotebookAction(name: string): Promise<{
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const validatedName = z.string().max(200).parse(name);
@@ -103,11 +92,6 @@ export async function renameNotebookAction(
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const validated = z
       .object({
         notebookId: notebookIdSchema,
@@ -144,11 +128,6 @@ export async function deleteNotebookAction(
       return { success: false, error: "Unauthorized" };
     }
 
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
-    }
-
     const validated = notebookIdSchema.parse(notebookId);
 
     const limit_ = await rateLimit(`notebooks-write:${session.user.id}`, {
@@ -175,11 +154,6 @@ export async function setDefaultNotebookAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const validated = notebookIdSchema.parse(notebookId);
@@ -212,11 +186,6 @@ export async function moveEntryToNotebookAction(
     const session = await getRequestSession();
     if (!session) {
       return { success: false, error: "Unauthorized" };
-    }
-
-    const unlocked = await LockService.isSessionUnlocked(session.user.id);
-    if (!unlocked) {
-      return { success: false, error: "Locked" };
     }
 
     const validated = z
