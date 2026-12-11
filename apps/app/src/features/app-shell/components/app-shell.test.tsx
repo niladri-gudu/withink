@@ -55,6 +55,15 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// The shell warms the memory index through a floating dynamic import once a
+// master key exists. On a slow CI worker that import can resolve after the
+// test environment is torn down ("EnvironmentTeardownError"). The warm-up is
+// not under test here, so stub the lazily imported module to keep the lifecycle
+// assertions deterministic.
+vi.mock("@/features/search/services/memory-search", () => ({
+  scheduleMemoryWarmup: vi.fn(),
+}));
+
 vi.mock("../hooks/use-sign-out", () => ({ useSignOut: () => vi.fn() }));
 
 vi.mock("../../encryption/components/diary-password-unlock-screen", () => ({
