@@ -120,9 +120,20 @@ jobs:
       # `scripts/e2e-server.mjs` (isolated local Mongo + production Next build)
       # with one worker, so shared-resource tests run deterministically.
       - name: Run the committed Chromium suite
-        run: pnpm --filter @withink/app test:e2e
+        # Tee so a CI-only webServer failure can be surfaced below. GitHub's
+        # bash shell runs with `pipefail`, so Playwright's exit status wins.
+        run: pnpm --filter @withink/app test:e2e 2>&1 | tee "$RUNNER_TEMP/e2e.log"
         env:
           CI: "1"
+
+      # Job logs are not public, so a bare "exit code 1" cannot be diagnosed.
+      # Re-emit the tail as a single check-run annotation.
+      - name: Surface e2e failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/e2e.log" ]; then
+            echo "::error::E2E failed; tail follows:$(tail -n 50 "$RUNNER_TEMP/e2e.log" | sed 's/%/%25/g; s/\r//g' | awk '{printf "%%0A%s", $0}')"
+          fi
 
       - name: Upload Playwright report on failure
         if: failure()
