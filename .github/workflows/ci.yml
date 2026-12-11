@@ -86,8 +86,10 @@ jobs:
     name: Chromium E2E (committed Playwright config)
     runs-on: ubuntu-latest
     # The harness builds the production bundle, pulls a Mongo image and runs
-    # the full serial suite in one worker (shared server + database).
-    timeout-minutes: 45
+    # the full serial suite in one worker (shared server + database). The suite
+    # is ~55 minutes of wall clock on a local machine, so a 45-minute ceiling
+    # would time out before finishing; leave headroom for a cold build.
+    timeout-minutes: 90
     needs: verify
     steps:
       - uses: actions/checkout@v4

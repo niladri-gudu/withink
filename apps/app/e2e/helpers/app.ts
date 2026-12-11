@@ -11,7 +11,9 @@ import { readLocalStoreKeys } from "./db";
  * are independent of execution order and of each other's data.
  */
 
-export const ACCOUNT_PASSWORD = "Sup3r-Secret-Pass";
+// Test-only credential for throwaway accounts the suite creates. Not a secret:
+// it is a fixed, low-entropy literal used by every E2E run.
+export const ACCOUNT_PASSWORD = "e2e-only-account-password";
 export const DIARY_PASSWORD = "quiet-river-stone";
 const BASE_URL =
   process.env.E2E_BASE_URL ||

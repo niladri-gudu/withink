@@ -260,7 +260,13 @@ describe("large-journal soak (3,000 entries)", () => {
     }
 
     console.log(`[soak] incremental-edit p95=${p95(samples).toFixed(2)}ms`);
-    expect(p95(samples)).toBeLessThan(10);
+    // This is a regression guard, not a microbenchmark: an incremental edit
+    // must stay an order of magnitude below a full rebuild (hundreds of ms for
+    // this corpus), which is what an accidental O(n) reindex would cost. The
+    // ceiling is deliberately well above a single fast edit so shared-CI
+    // scheduler jitter cannot fail an unrelated run (observed 10.3 ms on
+    // GitHub's runner vs sub-millisecond locally).
+    expect(p95(samples)).toBeLessThan(50);
   });
 
   it("keeps deletions deleted and additions searchable across a reload", async () => {

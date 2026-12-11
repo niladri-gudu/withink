@@ -83,11 +83,11 @@ describe("DeleteAccountDialog", () => {
   it("purges the local encrypted cache and hint after a confirmed deletion", async () => {
     renderDialog(true);
 
-    confirmAndDelete("Sup3r-Secret-Pass");
+    confirmAndDelete("e2e-only-account-password");
 
     await waitFor(() =>
       expect(actionMock.deleteAccountAction).toHaveBeenCalledWith(
-        "Sup3r-Secret-Pass",
+        "e2e-only-account-password",
       ),
     );
     await waitFor(() =>

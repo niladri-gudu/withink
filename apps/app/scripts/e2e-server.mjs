@@ -197,7 +197,7 @@ const env = {
   SENTRY_PROJECT: "",
   // Dodo product ids are optional but reject empty strings, and we must override
   // any real ids from `.env.local`. Dummies keep billing on the Free tier.
-  DODO_API_KEY: "e2e-dodo-api-key",
+  DODO_API_KEY: "e2e-test-only-dodo-key",
   DODO_WEBHOOK_SECRET: "e2e-dodo-webhook-secret",
   DODO_PRODUCT_PLUS_MONTHLY: "e2e-product-plus-monthly",
   DODO_PRODUCT_PLUS_YEARLY: "e2e-product-plus-yearly",
