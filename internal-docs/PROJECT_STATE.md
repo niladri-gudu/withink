@@ -4,13 +4,23 @@
 
 Last Updated: 2026-12-11
 
-Current Phase: Local-First Refactor (Phase E — journal, dashboard, insights and flashbacks local)
+Current Phase: Production Launch — web LIVE (release `9c52782`)
 
-Current Milestone: Batch 6.6 — Final Verification Closure (2026-12-04)
+Current Milestone: Web production launch (2026-12-11)
 
-Project Status: 🟡 Conditional GO — automated verification complete; physical-device pass BLOCKED; provider backup/DR configuration pending
+Project Status: 🟢 LIVE — web release deployed and verified; authenticated production smoke pending an owner account; native release remains gated
 
 Active work:
+- **Production launch (2026-12-11)** — release `9c52782` committed and
+  fast-forwarded to `main`; Vercel serves the new build at `app.withink.me` and
+  `dev.withink.me`. Media quota hardened (signed content-length + atomic,
+  fail-closed reservation), cron auth is Bearer-only, and Android cloud backup
+  is disabled and verified in the regenerated manifest. Final matrix: app
+  **678**, core **105**, mobile **81**; typecheck and lint **10/10**; app and
+  docs builds green; Playwright **66/66** including the Docker DR drill.
+  Authenticated production smoke is the one uncovered gate (production requires
+  email verification and no owner-supplied account was available). Evidence:
+  `PRODUCTION_LAUNCH_REPORT.md`.
 - **Security & data-integrity audit (2026-12-11)** — a full privacy/encryption/
   isolation/sync/deletion audit is recorded in `SECURITY_AUDIT_REPORT.md`, with
   the implemented architecture in `SECURITY_ARCHITECTURE.md`. Nine defects were

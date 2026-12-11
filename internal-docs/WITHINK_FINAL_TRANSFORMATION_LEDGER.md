@@ -1,9 +1,10 @@
 # Withink — Final Transformation Ledger
 
-Date: 2026-12-11 · Branch `dev` · HEAD `b37b7a3` (unchanged)
+Date: 2026-12-11 · Branch `dev` / `main` · Release `9c52782` (committed, pushed,
+deployed)
 Baseline: 424 changed paths / 123 untracked at handoff; snapshot tag
-`pre-memory-instrument-snapshot` (`238e7ad`) intact. Nothing committed, pushed,
-or deployed.
+`pre-memory-instrument-snapshot` (`238e7ad`) intact. Release `9c52782` is
+committed, fast-forwarded to `main`, and live on app.withink.me.
 
 Statuses: VERIFIED · COMPLETED (implemented, verification partial) · DEFERRED
 WITH EVIDENCE · OBSOLETE.
@@ -160,3 +161,23 @@ journeys retain their recorded baseline.
 Open release gates (not defects): native Android backup rules must be verified
 on the prebuild, physical-device pass outstanding, legacy accounts remain
 server-readable until migrated, and remote backup retention is operational.
+
+## Phase 7 — Production launch (2026-12-11)
+
+| ID | Objective | Files | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| P7-1 | Enforce real upload size server-side | `api/media/upload/route.ts` | presigned PUT signs `content-length`; provider rejects a mismatched body | VERIFIED |
+| P7-2 | Atomic, fail-closed quota reservation | `lib/storage-quota.ts` | Lua `EXISTS/GET/INCRBY/EXPIRE`; Redis loss → 503; 5-way concurrent race admits only what fits | VERIFIED |
+| P7-3 | Regression tests for quota | `lib/storage-quota.test.ts`, `api/media/upload/route.test.ts` | 13 tests: oversized, forged, backend failure, signing failure, concurrency | VERIFIED |
+| P7-4 | Bearer-only cron auth | `api/cron/{maintenance,notifications}/route.ts` | query-string secret removed; constant-time compare | VERIFIED |
+| P7-5 | Cron auth tests | `api/cron/route-auth.test.ts` | 12 tests: missing/wrong/query/valid/disabled/unconfigured | VERIFIED |
+| P7-6 | Android backup posture | `apps/mobile/app.json` | `allowBackup:false`; verified in regenerated `AndroidManifest.xml` after `expo prebuild` | VERIFIED |
+| P7-7 | Full final matrix | — | app 678, core 105, mobile 81; typecheck+lint 10/10; app+docs build exit 0; Playwright 66/66 incl. `DR_DRILL=1` | VERIFIED |
+| P7-8 | Release commit | 591 files | `9c52782`; `dev` pushed, `main` fast-forwarded `5e226aa..9c52782` | VERIFIED |
+| P7-9 | Production deployment | Vercel | app.withink.me: GTM-free CSP, `/memory` → login, cron route, auth 401; dev likewise | VERIFIED |
+| P7-10 | Launch report | `PRODUCTION_LAUNCH_REPORT.md` | verdict **LIVE**; authenticated prod smoke listed as the remaining gate | VERIFIED |
+
+Authenticated production smoke remains outstanding (production requires email
+verification; no owner-supplied verified account). Provider backup/DR console
+actions and the native physical-device pass remain release gates for those
+tracks, not for the web launch.
